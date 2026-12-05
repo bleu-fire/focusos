@@ -5,7 +5,10 @@ setup_audio() {
   log_section "Module: Music Environment (MPD + rmpc)"
 
   if [[ "$CONFIG_ONLY" -ne 1 ]]; then
-    install_logical_packages mpd rmpc
+    install_logical_packages mpd
+    ensure_rmpc || true
+    verify_or_install_tool "mpd" "mpd" || true
+    verify_or_install_tool "mpc" "mpd" || true
   fi
 
   if [[ "$PACKAGES_ONLY" -ne 1 ]]; then

@@ -610,3 +610,318 @@ ensure_zsh_plugin() {
   REPORT_FAILED+=("zsh-plugin:$plugin")
   return 1
 }
+
+# Resolve a matching asset download URL from a GitHub repo's latest release
+github_latest_asset_url() {
+  local repo="$1"
+  local pattern="$2"
+  command -v curl >/dev/null 2>&1 || return 1
+  command -v python3 >/dev/null 2>&1 || return 1
+
+  curl -fsSL --max-time 25 \
+    -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/${repo}/releases/latest" 2>/dev/null \
+    | python3 -c '
+import json, re, sys
+pat = re.compile(sys.argv[1], re.I)
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+for asset in data.get("assets", []):
+    name = asset.get("name", "")
+    url = asset.get("browser_download_url", "")
+    if pat.search(name) and url:
+        print(url)
+        sys.exit(0)
+sys.exit(1)
+' "$pattern"
+}
+
+# Verify Yazi is installed; if missing, try native repo then official prebuilt GitHub release
+ensure_yazi() {
+  if [[ -n "${FOCUSOS_VERIFIED_ITEMS[app:yazi]:-}" ]]; then
+    return 0
+  fi
+
+  if command -v yazi >/dev/null 2>&1 || [[ -x "$FOCUSOS_LOCAL_BIN/yazi" ]]; then
+    FOCUSOS_VERIFIED_ITEMS["app:yazi"]=1
+    log_ok "Verified tool: yazi"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    FOCUSOS_VERIFIED_ITEMS["app:yazi"]=1
+    log_info "[DRY-RUN] Would install Yazi (native package or official GitHub release -> $FOCUSOS_LOCAL_BIN/yazi)"
+    REPORT_INSTALLED+=("yazi (dry-run)")
+    return 0
+  fi
+
+  # 1. Try native package manager if available
+  if [[ "$DISTRO_FAMILY" != "unsupported" ]] && pkg_is_available_native "yazi"; then
+    pkg_install_native "yazi" || true
+    hash -r 2>/dev/null || true
+    if command -v yazi >/dev/null 2>&1; then
+      FOCUSOS_VERIFIED_ITEMS["app:yazi"]=1
+      log_ok "Verified tool (native): yazi"
+      return 0
+    fi
+  fi
+
+  # 2. Download official static prebuilt archive from sxyazi/yazi
+  if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+    log_warn "Cannot auto-install Yazi (curl and unzip are required)."
+    REPORT_FAILED+=("yazi (missing curl/unzip)")
+    return 1
+  fi
+
+  local arch
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64|aarch64) ;;
+    *)
+      log_warn "No prebuilt Yazi archive mapped for architecture '$arch'."
+      REPORT_FAILED+=("yazi (unsupported arch: $arch)")
+      return 1
+      ;;
+  esac
+
+  local tmp_dir tmp_zip url
+  tmp_dir="$(mktemp -d -t "focusos-yazi-XXXXXX")"
+  tmp_zip="$tmp_dir/yazi.zip"
+
+  for variant in musl gnu; do
+    url="https://github.com/sxyazi/yazi/releases/latest/download/yazi-${arch}-unknown-linux-${variant}.zip"
+    log_info "Downloading Yazi (${variant}) from $url..."
+    if curl -fsSL --max-time 60 "$url" -o "$tmp_zip"; then
+      if unzip -oq "$tmp_zip" -d "$tmp_dir/extract"; then
+        local yazi_bin ya_bin
+        yazi_bin="$(find "$tmp_dir/extract" -type f -name 'yazi' | head -n1 || true)"
+        ya_bin="$(find "$tmp_dir/extract" -type f -name 'ya' | head -n1 || true)"
+        if [[ -n "$yazi_bin" ]]; then
+          mkdir -p "$FOCUSOS_LOCAL_BIN"
+          install -m 0755 "$yazi_bin" "$FOCUSOS_LOCAL_BIN/yazi"
+          [[ -n "$ya_bin" ]] && install -m 0755 "$ya_bin" "$FOCUSOS_LOCAL_BIN/ya"
+          rm -rf "$tmp_dir"
+          if "$FOCUSOS_LOCAL_BIN/yazi" --version >/dev/null 2>&1; then
+            FOCUSOS_VERIFIED_ITEMS["app:yazi"]=1
+            log_ok "Installed & verified Yazi -> $FOCUSOS_LOCAL_BIN/yazi"
+            REPORT_INSTALLED+=("yazi")
+            return 0
+          fi
+        fi
+      fi
+    fi
+  done
+
+  rm -rf "$tmp_dir"
+  log_error "Failed to install Yazi automatically."
+  REPORT_FAILED+=("yazi")
+  return 1
+}
+
+# Verify rmpc (MPD music client) is installed; if missing, try native repo then official GitHub release
+ensure_rmpc() {
+  if [[ -n "${FOCUSOS_VERIFIED_ITEMS[app:rmpc]:-}" ]]; then
+    return 0
+  fi
+
+  if command -v rmpc >/dev/null 2>&1 || [[ -x "$FOCUSOS_LOCAL_BIN/rmpc" ]]; then
+    FOCUSOS_VERIFIED_ITEMS["app:rmpc"]=1
+    log_ok "Verified tool: rmpc"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    FOCUSOS_VERIFIED_ITEMS["app:rmpc"]=1
+    log_info "[DRY-RUN] Would install rmpc (native package or official GitHub release -> $FOCUSOS_LOCAL_BIN/rmpc)"
+    REPORT_INSTALLED+=("rmpc (dry-run)")
+    return 0
+  fi
+
+  # 1. Try native package manager if available
+  if [[ "$DISTRO_FAMILY" != "unsupported" ]] && pkg_is_available_native "rmpc"; then
+    pkg_install_native "rmpc" || true
+    hash -r 2>/dev/null || true
+    if command -v rmpc >/dev/null 2>&1; then
+      FOCUSOS_VERIFIED_ITEMS["app:rmpc"]=1
+      log_ok "Verified tool (native): rmpc"
+      return 0
+    fi
+  fi
+
+  # 2. Download official prebuilt tarball from mierak/rmpc
+  if ! command -v curl >/dev/null 2>&1 || ! command -v tar >/dev/null 2>&1; then
+    log_warn "Cannot auto-install rmpc (curl and tar are required)."
+    REPORT_FAILED+=("rmpc (missing curl/tar)")
+    return 1
+  fi
+
+  local arch
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64|aarch64) ;;
+    *)
+      log_warn "No prebuilt rmpc archive mapped for architecture '$arch'."
+      REPORT_FAILED+=("rmpc (unsupported arch: $arch)")
+      return 1
+      ;;
+  esac
+
+  local tmp_dir tmp_tar url variant
+  tmp_dir="$(mktemp -d -t "focusos-rmpc-XXXXXX")"
+  tmp_tar="$tmp_dir/rmpc.tar.gz"
+
+  for variant in musl gnu; do
+    url="$(github_latest_asset_url "mierak/rmpc" "^rmpc-.*-${arch}-unknown-linux-${variant}\.tar\.gz$" || true)"
+    [[ -z "$url" ]] && continue
+    log_info "Downloading rmpc (${variant}) from $url..."
+    if curl -fsSL --max-time 60 "$url" -o "$tmp_tar"; then
+      mkdir -p "$tmp_dir/extract"
+      if tar -xzf "$tmp_tar" -C "$tmp_dir/extract"; then
+        local rmpc_bin
+        rmpc_bin="$(find "$tmp_dir/extract" -type f -name 'rmpc' | head -n1 || true)"
+        if [[ -n "$rmpc_bin" ]]; then
+          mkdir -p "$FOCUSOS_LOCAL_BIN"
+          install -m 0755 "$rmpc_bin" "$FOCUSOS_LOCAL_BIN/rmpc"
+          rm -rf "$tmp_dir"
+          if "$FOCUSOS_LOCAL_BIN/rmpc" --version >/dev/null 2>&1; then
+            FOCUSOS_VERIFIED_ITEMS["app:rmpc"]=1
+            log_ok "Installed & verified rmpc -> $FOCUSOS_LOCAL_BIN/rmpc"
+            REPORT_INSTALLED+=("rmpc")
+            return 0
+          fi
+        fi
+      fi
+    fi
+  done
+
+  rm -rf "$tmp_dir"
+  log_error "Failed to install rmpc automatically."
+  REPORT_FAILED+=("rmpc")
+  return 1
+}
+
+# Check whether Obsidian is installed (native binary, local AppImage launcher, or Flatpak)
+obsidian_is_installed() {
+  if command -v obsidian >/dev/null 2>&1 || [[ -x "$FOCUSOS_LOCAL_BIN/obsidian" ]]; then
+    return 0
+  fi
+  if command -v flatpak >/dev/null 2>&1 && flatpak info md.obsidian.Obsidian >/dev/null 2>&1; then
+    return 0
+  fi
+  return 1
+}
+
+# Verify Obsidian is installed; if missing, install via native repo, official .deb (Debian/Ubuntu), or AppImage
+ensure_obsidian() {
+  if [[ -n "${FOCUSOS_VERIFIED_ITEMS[app:obsidian]:-}" ]]; then
+    return 0
+  fi
+
+  if obsidian_is_installed; then
+    FOCUSOS_VERIFIED_ITEMS["app:obsidian"]=1
+    log_ok "Verified tool: obsidian"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    FOCUSOS_VERIFIED_ITEMS["app:obsidian"]=1
+    log_info "[DRY-RUN] Would install Obsidian (native package, official .deb, or AppImage)"
+    REPORT_INSTALLED+=("obsidian (dry-run)")
+    return 0
+  fi
+
+  # 1. Native repository (e.g. Arch extra)
+  if [[ "$DISTRO_FAMILY" != "unsupported" ]] && pkg_is_available_native "obsidian"; then
+    pkg_install_native "obsidian" || true
+    hash -r 2>/dev/null || true
+    if obsidian_is_installed; then
+      FOCUSOS_VERIFIED_ITEMS["app:obsidian"]=1
+      log_ok "Verified tool (native): obsidian"
+      return 0
+    fi
+  fi
+
+  local arch deb_arch appimage_pat
+  arch="$(uname -m)"
+  case "$arch" in
+    x86_64)  deb_arch="amd64"; appimage_pat="^Obsidian-[0-9].*(?<!arm64)\.AppImage$" ;;
+    aarch64) deb_arch="arm64"; appimage_pat="^Obsidian-[0-9].*arm64\.AppImage$" ;;
+    *)       deb_arch=""; appimage_pat="" ;;
+  esac
+
+  # 2. Debian/Ubuntu official .deb from obsidianmd/obsidian-releases
+  if [[ "$PKG_MANAGER" == "apt" && -n "$deb_arch" ]]; then
+    local deb_url tmp_deb
+    deb_url="$(github_latest_asset_url "obsidianmd/obsidian-releases" "^obsidian_.*_${deb_arch}\.deb$" || true)"
+    if [[ -n "$deb_url" ]]; then
+      tmp_deb="$(mktemp -t "focusos-obsidian-XXXXXX.deb")"
+      log_info "Downloading official Obsidian .deb from $deb_url..."
+      if curl -fsSL --max-time 120 "$deb_url" -o "$tmp_deb"; then
+        require_sudo
+        if sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y "$tmp_deb"; then
+          rm -f "$tmp_deb"
+          hash -r 2>/dev/null || true
+          if obsidian_is_installed; then
+            FOCUSOS_VERIFIED_ITEMS["app:obsidian"]=1
+            log_ok "Installed & verified Obsidian (.deb)"
+            REPORT_INSTALLED+=("obsidian")
+            return 0
+          fi
+        fi
+      fi
+      rm -f "$tmp_deb"
+    fi
+  fi
+
+  # 3. Universal official AppImage (Fedora / fallback on any distro)
+  if [[ -n "$appimage_pat" ]]; then
+    local app_url app_dir app_path desktop_file
+    app_url="$(github_latest_asset_url "obsidianmd/obsidian-releases" "$appimage_pat" || true)"
+    if [[ -n "$app_url" ]]; then
+      app_dir="$FOCUSOS_HOME/.local/share/obsidian"
+      app_path="$app_dir/Obsidian.AppImage"
+      mkdir -p "$app_dir" "$FOCUSOS_LOCAL_BIN" "$FOCUSOS_HOME/.local/share/applications"
+      log_info "Downloading official Obsidian AppImage from $app_url..."
+      if curl -fsSL --max-time 120 "$app_url" -o "$app_path"; then
+        chmod 0755 "$app_path"
+        cat > "$FOCUSOS_LOCAL_BIN/obsidian" <<EOF
+#!/usr/bin/env bash
+exec "$app_path" --no-sandbox "\$@"
+EOF
+        chmod 0755 "$FOCUSOS_LOCAL_BIN/obsidian"
+        desktop_file="$FOCUSOS_HOME/.local/share/applications/obsidian.desktop"
+        cat > "$desktop_file" <<EOF
+[Desktop Entry]
+Name=Obsidian
+Comment=Knowledge base and Markdown notes
+Exec=$FOCUSOS_LOCAL_BIN/obsidian %U
+Terminal=false
+Type=Application
+Categories=Office;Utility;
+EOF
+        if obsidian_is_installed; then
+          FOCUSOS_VERIFIED_ITEMS["app:obsidian"]=1
+          log_ok "Installed & verified Obsidian (AppImage -> $FOCUSOS_LOCAL_BIN/obsidian)"
+          REPORT_INSTALLED+=("obsidian")
+          return 0
+        fi
+      fi
+    fi
+  fi
+
+  # 4. Flatpak fallback if opted-in
+  if [[ "$ALLOW_FLATPAK" -eq 1 ]]; then
+    pkg_install_flatpak "md.obsidian.Obsidian" || true
+    if obsidian_is_installed; then
+      FOCUSOS_VERIFIED_ITEMS["app:obsidian"]=1
+      log_ok "Verified tool (Flatpak): obsidian"
+      return 0
+    fi
+  fi
+
+  log_error "Failed to install Obsidian automatically."
+  REPORT_FAILED+=("obsidian")
+  return 1
+}

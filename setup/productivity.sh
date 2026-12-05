@@ -6,9 +6,10 @@ setup_productivity() {
 
   if [[ "$CONFIG_ONLY" -ne 1 ]]; then
     install_logical_packages \
-      obsidian \
       flameshot \
       pdf_reader
+    ensure_obsidian || true
+    verify_or_install_tool "flameshot" "flameshot" || true
   fi
 
   if [[ "$PACKAGES_ONLY" -ne 1 ]]; then

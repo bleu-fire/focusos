@@ -25,6 +25,10 @@ It preserves your existing desktop environment (e.g., MATE on Debian 13, Sway on
 ```bash
 cd ~/focusos
 
+# One-command full setup (installs, configures, bootstraps, and verifies everything)
+./install.sh --full
+
+# Or step-by-step:
 # 1. Inspect hardware, OS, and currently installed tools (read-only)
 ./install.sh --check
 

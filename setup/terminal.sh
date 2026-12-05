@@ -17,14 +17,14 @@ setup_terminal() {
       fd \
       zoxide \
       btop \
-      yazi \
       yazi_previews \
       caja
 
-    # Ensure Nerd Fonts (for Kitty & Zsh prompt icons) and Zsh plugins are installed & verified
+    # Ensure Yazi, Nerd Fonts, and Zsh plugins are installed & verified (native or official fallback)
+    ensure_yazi || true
     ensure_nerd_fonts
-    ensure_zsh_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git"
-    ensure_zsh_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git"
+    ensure_zsh_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git" || true
+    ensure_zsh_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git" || true
 
     # Verify core terminal binaries are present (retrying install if any were missed)
     verify_or_install_tool "kitty"     "kitty"   || true

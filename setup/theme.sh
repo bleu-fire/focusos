@@ -13,11 +13,17 @@ setup_theme() {
     deploy_file "$FOCUSOS_ROOT/scripts/focus-wallpaper" "$FOCUSOS_LOCAL_BIN/focus-wallpaper" "0755"
     deploy_file "$FOCUSOS_ROOT/scripts/focus-palette.py" "$theme_dir/focus-palette.py"       "0755"
 
+    local active_mode="mocha"
+    if [[ -f "$theme_dir/current_mode" ]]; then
+      active_mode="$(tr -d '[:space:]' < "$theme_dir/current_mode")"
+      [[ -z "$active_mode" ]] && active_mode="mocha"
+    fi
+
     if [[ "$DRY_RUN" -eq 1 ]]; then
-      log_info "[DRY-RUN] Would initialize default Catppuccin Mocha palette via focus-theme mocha"
+      log_info "[DRY-RUN] Would initialize FocusOS palette via focus-theme $active_mode"
     else
       FOCUSOS_HOME="$FOCUSOS_HOME" FOCUSOS_CONFIG_DIR="$FOCUSOS_CONFIG_DIR" \
-        "$FOCUSOS_LOCAL_BIN/focus-theme" mocha --no-reload || true
+        "$FOCUSOS_LOCAL_BIN/focus-theme" "$active_mode" --no-reload || true
     fi
   fi
 }

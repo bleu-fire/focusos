@@ -48,7 +48,8 @@ Modules:
   --creative        Kdenlive (proxy/hw-accel), Glaxnimate, Audacity
   --theme           Dynamic wallpaper & global color engine (focus-theme, focus-wallpaper)
   --packages        Run package installation only across selected modules (or --all if none)
-  --all             Run all FocusOS modules
+  --all             Run all FocusOS modules (with auto-install & verification)
+  --full            One-command unattended full setup (--all --allow-flatpak --yes)
 
 Options:
   --dry-run         Preview every action without modifying the system
@@ -86,6 +87,12 @@ parse_args() {
       --all)
         MOD_CORE=1; MOD_DESKTOP=1; MOD_TERMINAL=1; MOD_AUDIO=1
         MOD_DEVELOPMENT=1; MOD_PRODUCTIVITY=1; MOD_CREATIVE=1; MOD_THEME=1
+        any_module=1
+        ;;
+      --full)
+        MOD_CORE=1; MOD_DESKTOP=1; MOD_TERMINAL=1; MOD_AUDIO=1
+        MOD_DEVELOPMENT=1; MOD_PRODUCTIVITY=1; MOD_CREATIVE=1; MOD_THEME=1
+        ALLOW_FLATPAK=1; ASSUME_YES=1
         any_module=1
         ;;
       --dry-run)        DRY_RUN=1 ;;
@@ -153,14 +160,18 @@ run_system_check() {
   for tool in Xorg startx i3 polybar rofi dunst picom kitty zsh tmux fzf rg fd zoxide btop yazi caja mpd rmpc nvim obsidian flameshot kdenlive glaxnimate audacity feh brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
     if command -v "$tool" >/dev/null 2>&1; then
       printf '  %b[✓]%b %-14s %s\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v "$tool")"
+    elif [[ -x "$FOCUSOS_LOCAL_BIN/$tool" ]]; then
+      printf '  %b[✓]%b %-14s %s\n' "$C_GREEN" "$C_RESET" "$tool" "$FOCUSOS_LOCAL_BIN/$tool"
     elif [[ "$tool" == "fd" ]] && command -v fdfind >/dev/null 2>&1; then
       printf '  %b[✓]%b %-14s %s (via fdfind)\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v fdfind)"
+    elif [[ "$tool" == "obsidian" ]] && obsidian_is_installed; then
+      printf '  %b[✓]%b %-14s installed (Flatpak/AppImage)\n' "$C_GREEN" "$C_RESET" "$tool"
     else
       printf '  %b[ ]%b %-14s missing\n' "$C_DIM" "$C_RESET" "$tool"
     fi
   done
 
-  log_info "Checking Zsh plugins & Nerd Fonts:"
+  log_info "Checking Zsh plugins, Kickstart.nvim & Nerd Fonts:"
   local plugin
   for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
     if zsh_plugin_is_installed "$plugin"; then
@@ -169,6 +180,14 @@ run_system_check() {
       printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "$plugin"
     fi
   done
+
+  if [[ -f "$FOCUSOS_CONFIG_DIR/nvim/init.lua" && -d "$FOCUSOS_HOME/.local/share/nvim/lazy/lazy.nvim" ]]; then
+    printf '  %b[✓]%b %-26s installed\n' "$C_GREEN" "$C_RESET" "Kickstart.nvim (lazy.nvim)"
+  elif [[ -f "$FOCUSOS_CONFIG_DIR/nvim/init.lua" ]]; then
+    printf '  %b[~]%b %-26s config deployed (plugins pending)\n' "$C_YELLOW" "$C_RESET" "Kickstart.nvim (lazy.nvim)"
+  else
+    printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "Kickstart.nvim (lazy.nvim)"
+  fi
 
   local font_spec fam subdir
   for font_spec in "JetBrainsMono Nerd Font|JetBrainsMonoNerdFont" "Symbols Nerd Font Mono|NerdFontsSymbolsOnly"; do
@@ -215,6 +234,7 @@ verify_selected_modules() {
       verify_or_install_tool "zoxide"    "zoxide"  || true
       verify_or_install_tool "btop"      "btop"    || true
       verify_or_install_tool "caja"      "caja"    || true
+      ensure_yazi || true
       ensure_nerd_fonts
       ensure_zsh_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git" || true
       ensure_zsh_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git" || true
@@ -223,6 +243,7 @@ verify_selected_modules() {
     if [[ "$MOD_AUDIO" -eq 1 ]]; then
       verify_or_install_tool "mpd" "mpd" || true
       verify_or_install_tool "mpc" "mpd" || true
+      ensure_rmpc || true
     fi
 
     if [[ "$MOD_DEVELOPMENT" -eq 1 ]]; then
@@ -236,6 +257,7 @@ verify_selected_modules() {
     fi
 
     if [[ "$MOD_PRODUCTIVITY" -eq 1 ]]; then
+      ensure_obsidian || true
       verify_or_install_tool "flameshot" "flameshot" || true
     fi
 
@@ -246,19 +268,30 @@ verify_selected_modules() {
     fi
   fi
 
-  if [[ "$PACKAGES_ONLY" -ne 1 && "$DRY_RUN" -ne 1 && "$MOD_TERMINAL" -eq 1 ]]; then
-    local cfg
-    for cfg in \
-      "$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc" \
-      "$FOCUSOS_CONFIG_DIR/kitty/kitty.conf" \
-      "$FOCUSOS_HOME/.zshrc"; do
-      if [[ -r "$cfg" ]]; then
-        log_ok "Verified config: $cfg"
+  if [[ "$PACKAGES_ONLY" -ne 1 && "$DRY_RUN" -ne 1 ]]; then
+    if [[ "$MOD_TERMINAL" -eq 1 ]]; then
+      local cfg
+      for cfg in \
+        "$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc" \
+        "$FOCUSOS_CONFIG_DIR/kitty/kitty.conf" \
+        "$FOCUSOS_HOME/.zshrc"; do
+        if [[ -r "$cfg" ]]; then
+          log_ok "Verified config: $cfg"
+        else
+          log_error "Missing expected config after install: $cfg"
+          REPORT_FAILED+=("config:$cfg")
+        fi
+      done
+    fi
+
+    if [[ "$MOD_DEVELOPMENT" -eq 1 ]]; then
+      if [[ -r "$FOCUSOS_CONFIG_DIR/nvim/init.lua" ]]; then
+        log_ok "Verified config: $FOCUSOS_CONFIG_DIR/nvim/init.lua"
       else
-        log_error "Missing expected config after install: $cfg"
-        REPORT_FAILED+=("config:$cfg")
+        log_error "Missing expected config after install: $FOCUSOS_CONFIG_DIR/nvim/init.lua"
+        REPORT_FAILED+=("config:$FOCUSOS_CONFIG_DIR/nvim/init.lua")
       fi
-    done
+    fi
   fi
 }
 
@@ -343,6 +376,10 @@ generate_report() {
 
 main() {
   check_not_root
+  case ":$PATH:" in
+    *":$FOCUSOS_LOCAL_BIN:"*) ;;
+    *) export PATH="$FOCUSOS_LOCAL_BIN:$PATH" ;;
+  esac
   init_logging
   parse_args "$@"
   detect_system
