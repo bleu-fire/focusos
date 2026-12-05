@@ -5,6 +5,7 @@
 set -Eeuo pipefail
 
 FOCUSOS_HOME="${FOCUSOS_HOME:-$HOME}"
+export PATH="$FOCUSOS_HOME/.local/bin:$PATH"
 FOCUSOS_CONFIG_DIR="${FOCUSOS_CONFIG_DIR:-$FOCUSOS_HOME/.config}"
 THEME_DIR="$FOCUSOS_CONFIG_DIR/focusos/theme"
 ENGINE="$THEME_DIR/focus-palette.py"

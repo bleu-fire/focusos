@@ -3,6 +3,11 @@
 # Cross-distro: Arch/Manjaro, Debian/Ubuntu, Fedora.
 # Design: Two-line sleek minimal prompt, live FocusOS theme sync, themed highlighting.
 
+# Guard: silently exit if accidentally sourced from Bash/sh instead of Zsh
+if [ -z "${ZSH_VERSION:-}" ]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 # --- PATH & Core Environment ---
 typeset -U path PATH
 path=("$HOME/.local/bin" $path)
@@ -296,10 +301,12 @@ _focusos_git_segment() {
 _focusos_preexec() {
   _focusos_cmd_start="${EPOCHREALTIME:-}"
   # Update terminal window title with running command
-  if [[ "$TERM" == (xterm*|rxvt*|screen*|tmux*|alacritty*|wezterm*) ]]; then
-    local cmd="${1%%$'\n'*}"
-    print -Pn "\e]2;${cmd[1,40]:q} — %1~\a" 2>/dev/null || true
-  fi
+  case "${TERM:-}" in
+    xterm*|rxvt*|screen*|tmux*|alacritty*|wezterm*)
+      local cmd="${1%%$'\n'*}"
+      print -Pn "\e]2;${cmd[1,40]:q} — %1~\a" 2>/dev/null || true
+      ;;
+  esac
 }
 
 _focusos_precmd() {
@@ -309,9 +316,11 @@ _focusos_precmd() {
   _focusos_load_theme 0
 
   # Update terminal window title with current directory
-  if [[ "$TERM" == (xterm*|rxvt*|screen*|tmux*|alacritty*|wezterm*) ]]; then
-    print -Pn "\e]2;%~\a" 2>/dev/null || true
-  fi
+  case "${TERM:-}" in
+    xterm*|rxvt*|screen*|tmux*|alacritty*|wezterm*)
+      print -Pn "\e]2;%~\a" 2>/dev/null || true
+      ;;
+  esac
 
   # Command duration (only displayed if >= 2s)
   local dur_seg=""

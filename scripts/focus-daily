@@ -5,6 +5,7 @@
 set -euo pipefail
 
 FOCUSOS_HOME="${FOCUSOS_HOME:-$HOME}"
+export PATH="$FOCUSOS_HOME/.local/bin:$PATH"
 VAULT_DIR="${FOCUSOS_VAULT_DIR:-$FOCUSOS_HOME/FocusVault}"
 DAILY_DIR="$VAULT_DIR/01-Daily"
 TEMPLATE="$VAULT_DIR/Templates/Daily-Note.md"

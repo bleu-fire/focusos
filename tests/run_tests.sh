@@ -62,6 +62,22 @@ else
   echo "[SKIP] zsh not installed on this machine"
 fi
 
+if bash -c "source '$FOCUSOS_ROOT/configs/zsh/focusos.zshrc'"; then
+  pass "bash source guard: configs/zsh/focusos.zshrc exits cleanly in Bash"
+else
+  fail "bash source guard: configs/zsh/focusos.zshrc errored in Bash"
+fi
+
+if command -v i3 >/dev/null 2>&1; then
+  if i3 -C -c "$FOCUSOS_ROOT/configs/i3/config" >/dev/null 2>&1; then
+    pass "i3 -C: configs/i3/config"
+  else
+    fail "i3 -C: configs/i3/config"
+  fi
+else
+  echo "[SKIP] i3 not installed on this machine"
+fi
+
 echo ""
 echo "=== 2. Distribution Detection Matrix ==="
 TMP_DIR="$(mktemp -d)"

@@ -82,5 +82,19 @@ EOF
         REPORT_CONFIGURED+=("$FOCUSOS_HOME/.xinitrc")
       fi
     fi
+
+    # Validate deployed i3 config & reload live i3 session if running
+    if [[ "$DRY_RUN" -ne 1 ]] && command -v i3 >/dev/null 2>&1 && [[ -f "$FOCUSOS_CONFIG_DIR/i3/config" ]]; then
+      if i3 -C -c "$FOCUSOS_CONFIG_DIR/i3/config" >/dev/null 2>&1; then
+        log_ok "Verified i3 configuration syntax: $FOCUSOS_CONFIG_DIR/i3/config"
+      else
+        log_warn "i3 config validation reported a warning for $FOCUSOS_CONFIG_DIR/i3/config"
+      fi
+    fi
+    if [[ "$DRY_RUN" -ne 1 && "$FOCUSOS_HOME" == "$HOME" && -n "${DISPLAY:-}" ]] && command -v i3-msg >/dev/null 2>&1; then
+      if i3-msg reload >/dev/null 2>&1; then
+        log_ok "Reloaded live i3 window manager shortcuts & config"
+      fi
+    fi
   fi
 }

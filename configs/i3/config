@@ -108,10 +108,10 @@ mode "resize" {
 bindsym $mod+r mode "resize"
 
 # --- Screenshots & Screen Recording ---
-bindsym --release Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && flameshot gui -p "$HOME/Pictures/Screenshots"'
-bindsym --release $mod+Shift+s exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && flameshot gui -p "$HOME/Pictures/Screenshots"'
-bindsym --release Shift+Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && flameshot full -c -p "$HOME/Pictures/Screenshots"'
-bindsym --release $mod+Print exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-record'
+bindsym Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && exec flameshot gui -d 150 -p "$HOME/Pictures/Screenshots"'
+bindsym $mod+Shift+s exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && exec flameshot gui -d 150 -p "$HOME/Pictures/Screenshots"'
+bindsym Shift+Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && exec flameshot full -c -d 150 -p "$HOME/Pictures/Screenshots"'
+bindsym $mod+Print exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-record'
 
 # --- Volume (PipeWire / PulseAudio) ---
 bindsym XF86AudioRaiseVolume exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ || pactl set-sink-volume @DEFAULT_SINK@ +5%'

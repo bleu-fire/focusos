@@ -48,9 +48,9 @@ setup_terminal() {
     ensure_managed_block "$FOCUSOS_HOME/.bashrc" "BASHRC" \
       '[[ -r "$HOME/.config/focusos/focusos.bashrc" ]] && source "$HOME/.config/focusos/focusos.bashrc"'
 
-    # Source FocusOS zshrc cleanly via a managed block in ~/.zshrc (with UTF-8 locale guarantee)
+    # Source FocusOS zshrc cleanly via a managed block in ~/.zshrc (with UTF-8 locale & Zsh guard)
     ensure_managed_block "$FOCUSOS_HOME/.zshrc" "ZSHRC" \
-      $'export LANG="${LANG:-en_US.UTF-8}"\n[[ -r "$HOME/.config/focusos/focusos.zshrc" ]] && source "$HOME/.config/focusos/focusos.zshrc"'
+      $'export LANG="${LANG:-en_US.UTF-8}"\n[ -n "${ZSH_VERSION:-}" ] && [ -r "$HOME/.config/focusos/focusos.zshrc" ] && source "$HOME/.config/focusos/focusos.zshrc"'
 
     # Provide Debian's fdfind -> fd user-local symlink if needed
     if [[ "$DRY_RUN" -ne 1 ]] && command -v fdfind >/dev/null 2>&1 && ! command -v fd >/dev/null 2>&1; then
@@ -69,14 +69,19 @@ setup_terminal() {
       fi
     fi
 
-    # Offer to set Zsh as default login shell (only in a real interactive session on real HOME)
-    if [[ "$DRY_RUN" -ne 1 && -t 0 && "$FOCUSOS_HOME" == "$HOME" ]] && command -v zsh >/dev/null 2>&1; then
-      local zsh_path
+    # Set Zsh as default login shell automatically during full installs (safe: only on real HOME)
+    if [[ "$DRY_RUN" -ne 1 && "$CONFIG_ONLY" -ne 1 && "$FOCUSOS_HOME" == "$HOME" ]] && command -v zsh >/dev/null 2>&1; then
+      local zsh_path current_shell
       zsh_path="$(command -v zsh)"
-      if [[ "${SHELL:-}" != "$zsh_path" ]]; then
+      current_shell="$(getent passwd "${USER:-$(id -un)}" 2>/dev/null | cut -d: -f7 || printf '%s' "${SHELL:-}")"
+      if [[ "$current_shell" != "$zsh_path" ]]; then
         if confirm "Set Zsh ($zsh_path) as your default login shell?"; then
-          if chsh -s "$zsh_path" 2>/dev/null; then
-            log_ok "Default login shell set to $zsh_path (takes effect on next login)."
+          if command -v sudo >/dev/null 2>&1 && sudo -n chsh -s "$zsh_path" "${USER:-$(id -un)}" 2>/dev/null; then
+            log_ok "Default login shell set to $zsh_path (takes effect on next login; run 'exec zsh' now)."
+          elif [[ -t 0 ]] && sudo chsh -s "$zsh_path" "${USER:-$(id -un)}" 2>/dev/null; then
+            log_ok "Default login shell set to $zsh_path (takes effect on next login; run 'exec zsh' now)."
+          elif [[ -t 0 ]] && chsh -s "$zsh_path" 2>/dev/null; then
+            log_ok "Default login shell set to $zsh_path (takes effect on next login; run 'exec zsh' now)."
           else
             log_warn "Could not update default shell automatically. Run manually: chsh -s $zsh_path"
           fi

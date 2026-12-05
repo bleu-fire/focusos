@@ -4,6 +4,7 @@
 
 set -euo pipefail
 
+export PATH="$HOME/.local/bin:$PATH"
 PID_FILE="/tmp/focusos-record-${USER:-user}.pid"
 OUT_FILE_META="/tmp/focusos-record-${USER:-user}.file"
 OUT_DIR="$HOME/Videos/Recordings"
