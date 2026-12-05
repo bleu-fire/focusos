@@ -7,6 +7,7 @@ fi
 readonly _FOCUSOS_PKG_LOADED=1
 
 declare -gA FOCUSOS_PKG_MAP=()
+declare -gA FOCUSOS_VERIFIED_ITEMS=()
 FOCUSOS_PKG_UPDATED=0
 PACMAN_LOCK_FILE="${PACMAN_LOCK_FILE:-/var/lib/pacman/db.lck}"
 PACMAN_LOCK_TIMEOUT="${PACMAN_LOCK_TIMEOUT:-30}"
@@ -403,4 +404,209 @@ install_logical_packages() {
       [[ "${#fb_batch[@]}" -gt 0 ]] && pkg_install_native_batch "${fb_batch[@]}"
     fi
   done
+}
+
+# --- Verification & Automatic Retry / Fallback Installers ---
+
+# Check whether any binary in a pipe-separated list (e.g. "fd|fdfind") is on PATH
+tool_is_present() {
+  local candidates="$1"
+  local bin
+  local IFS='|'
+  for bin in $candidates; do
+    if command -v "$bin" >/dev/null 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Verify a tool exists; if missing, attempt installation via its logical package key and re-verify
+verify_or_install_tool() {
+  local binaries="$1"
+  local logical_key="$2"
+
+  if [[ -n "${FOCUSOS_VERIFIED_ITEMS[tool:$logical_key]:-}" ]]; then
+    return 0
+  fi
+
+  if tool_is_present "$binaries"; then
+    FOCUSOS_VERIFIED_ITEMS["tool:$logical_key"]=1
+    log_ok "Verified tool: $logical_key"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    FOCUSOS_VERIFIED_ITEMS["tool:$logical_key"]=1
+    log_info "[DRY-RUN] Tool '$logical_key' ($binaries) missing; would retry installation."
+    return 0
+  fi
+
+  log_warn "Tool '$logical_key' ($binaries) not found; attempting installation..."
+  install_logical_packages "$logical_key" || true
+
+  # Refresh bash command hash table before re-checking
+  hash -r 2>/dev/null || true
+
+  if tool_is_present "$binaries"; then
+    FOCUSOS_VERIFIED_ITEMS["tool:$logical_key"]=1
+    log_ok "Verified after install: $logical_key"
+    return 0
+  fi
+
+  log_warn "Still missing after install attempt: $logical_key ($binaries)"
+  return 1
+}
+
+# Check whether a font family is installed (via fontconfig or user font dir)
+font_is_installed() {
+  local family="$1"
+  local fallback_dir="${2:-}"
+
+  if command -v fc-list >/dev/null 2>&1; then
+    if fc-list : family 2>/dev/null | grep -Fqi "$family"; then
+      return 0
+    fi
+  fi
+
+  if [[ -n "$fallback_dir" && -d "$fallback_dir" ]]; then
+    if find "$fallback_dir" -maxdepth 2 \( -name '*.ttf' -o -name '*.otf' \) 2>/dev/null | grep -q .; then
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
+# Verify a Nerd Font is installed; if missing, download from official GitHub release and verify
+ensure_nerd_font() {
+  local family="$1"
+  local zip_name="$2"
+  local subdir="$3"
+  local dest_dir="$FOCUSOS_HOME/.local/share/fonts/$subdir"
+
+  if [[ -n "${FOCUSOS_VERIFIED_ITEMS[font:$family]:-}" ]]; then
+    return 0
+  fi
+
+  if font_is_installed "$family" "$dest_dir"; then
+    FOCUSOS_VERIFIED_ITEMS["font:$family"]=1
+    log_ok "Verified font: $family"
+    REPORT_SKIPPED+=("font:$family (installed)")
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    FOCUSOS_VERIFIED_ITEMS["font:$family"]=1
+    log_info "[DRY-RUN] Would download & install Nerd Font '$family' -> $dest_dir"
+    REPORT_INSTALLED+=("font:$family (dry-run)")
+    return 0
+  fi
+
+  if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+    log_warn "Cannot auto-install Nerd Font '$family' (curl and unzip are required)."
+    REPORT_FAILED+=("font:$family (missing curl/unzip)")
+    return 1
+  fi
+
+  local url="https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${zip_name}"
+  local tmp_zip
+  tmp_zip="$(mktemp -t "focusos-font-XXXXXX.zip")"
+
+  log_info "Downloading Nerd Font '$family' from $url..."
+  if curl -fsSL --max-time 60 "$url" -o "$tmp_zip"; then
+    mkdir -p "$dest_dir"
+    if unzip -oq "$tmp_zip" -d "$dest_dir"; then
+      rm -f "$tmp_zip"
+      if command -v fc-cache >/dev/null 2>&1; then
+        fc-cache -f "$dest_dir" >/dev/null 2>&1 || fc-cache -f >/dev/null 2>&1 || true
+      fi
+      if font_is_installed "$family" "$dest_dir"; then
+        FOCUSOS_VERIFIED_ITEMS["font:$family"]=1
+        log_ok "Installed & verified font: $family"
+        REPORT_INSTALLED+=("font:$family")
+        return 0
+      fi
+    fi
+  fi
+
+  rm -f "$tmp_zip"
+  log_warn "Failed to download/install Nerd Font '$family' (check internet connectivity)."
+  REPORT_FAILED+=("font:$family")
+  return 1
+}
+
+ensure_nerd_fonts() {
+  ensure_nerd_font "JetBrainsMono Nerd Font" "JetBrainsMono.zip" "JetBrainsMonoNerdFont" || true
+  ensure_nerd_font "Symbols Nerd Font Mono"  "NerdFontsSymbolsOnly.zip" "NerdFontsSymbolsOnly" || true
+}
+
+# Check whether a Zsh plugin is available from system packages or FocusOS user plugin dir
+zsh_plugin_is_installed() {
+  local plugin="$1"
+  local user_dir="$FOCUSOS_CONFIG_DIR/focusos/zsh-plugins"
+  local path
+  for path in \
+    "/usr/share/zsh/plugins/${plugin}/${plugin}.zsh" \
+    "/usr/share/${plugin}/${plugin}.zsh" \
+    "${user_dir}/${plugin}/${plugin}.zsh"; do
+    [[ -r "$path" ]] && return 0
+  done
+  return 1
+}
+
+# Verify a Zsh plugin is installed; if missing, try native package then official git fallback
+ensure_zsh_plugin() {
+  local plugin="$1"
+  local repo_url="$2"
+  local user_dir="$FOCUSOS_CONFIG_DIR/focusos/zsh-plugins/${plugin}"
+
+  if [[ -n "${FOCUSOS_VERIFIED_ITEMS[zsh-plugin:$plugin]:-}" ]]; then
+    return 0
+  fi
+
+  if zsh_plugin_is_installed "$plugin"; then
+    FOCUSOS_VERIFIED_ITEMS["zsh-plugin:$plugin"]=1
+    log_ok "Verified Zsh plugin: $plugin"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    FOCUSOS_VERIFIED_ITEMS["zsh-plugin:$plugin"]=1
+    log_info "[DRY-RUN] Would verify/install Zsh plugin: $plugin"
+    REPORT_INSTALLED+=("zsh-plugin:$plugin (dry-run)")
+    return 0
+  fi
+
+  # 1. Try native package manager if available
+  if [[ "$DISTRO_FAMILY" != "unsupported" ]] && pkg_is_available_native "$plugin"; then
+    pkg_install_native "$plugin" || true
+    if zsh_plugin_is_installed "$plugin"; then
+      FOCUSOS_VERIFIED_ITEMS["zsh-plugin:$plugin"]=1
+      log_ok "Verified Zsh plugin (native): $plugin"
+      return 0
+    fi
+  fi
+
+  # 2. Fallback to shallow git clone into ~/.config/focusos/zsh-plugins/
+  if command -v git >/dev/null 2>&1; then
+    log_info "Installing Zsh plugin '$plugin' from $repo_url..."
+    mkdir -p "$(dirname "$user_dir")"
+    if [[ -d "$user_dir/.git" ]]; then
+      git -C "$user_dir" pull --ff-only >/dev/null 2>&1 || true
+    else
+      rm -rf "$user_dir"
+      git clone --depth=1 "$repo_url" "$user_dir" >/dev/null 2>&1 || true
+    fi
+    if zsh_plugin_is_installed "$plugin"; then
+      FOCUSOS_VERIFIED_ITEMS["zsh-plugin:$plugin"]=1
+      log_ok "Installed & verified Zsh plugin: $plugin"
+      REPORT_INSTALLED+=("zsh-plugin:$plugin")
+      return 0
+    fi
+  fi
+
+  log_warn "Failed to install Zsh plugin: $plugin"
+  REPORT_FAILED+=("zsh-plugin:$plugin")
+  return 1
 }

@@ -39,9 +39,9 @@ Usage: ./install.sh [MODULES...] [OPTIONS...]
 
 Modules:
   --check           Inspect system, check dependencies, disk space, and internet
-  --core            Core CLI utilities, Roboto & JetBrains Mono fonts, icons, fontconfig
+  --core            Core CLI utilities, Roboto & JetBrainsMono Nerd fonts, icons, fontconfig
   --desktop         i3, Polybar (+ i3status fallback), Rofi, Dunst, Picom, feh, xss-lock
-  --terminal        Kitty, Bash prompt/aliases, tmux, fzf, rg, fd, zoxide, btop, Yazi, Caja
+  --terminal        Kitty, Zsh (+ plugins & theme), Bash, tmux, fzf, rg, fd, zoxide, btop, Yazi, Caja
   --audio           MPD user service + rmpc music player (PipeWire/PulseAudio)
   --development     Kickstart.nvim + C/C++/Python/JS/TS/Node.js toolchains
   --productivity    Obsidian + FocusVault, Flameshot, focus-timer (Pomodoro), PDF reader
@@ -111,9 +111,9 @@ parse_args() {
 
 run_interactive_menu() {
   printf '\n%bSelect FocusOS modules to install:%b\n' "${C_BOLD}${C_YELLOW}" "$C_RESET"
-  confirm "  1. Core (utilities, Roboto & JetBrains Mono fonts, icons)" && MOD_CORE=1
+  confirm "  1. Core (utilities, Roboto & JetBrainsMono Nerd fonts, icons)" && MOD_CORE=1
   confirm "  2. Desktop (i3, Polybar, Rofi, Dunst, Picom, feh, xss-lock)" && MOD_DESKTOP=1
-  confirm "  3. Terminal & Files (Kitty, Bash, tmux, fzf, rg, fd, zoxide, btop, Yazi, Caja)" && MOD_TERMINAL=1
+  confirm "  3. Terminal & Files (Kitty, Zsh, Bash, tmux, fzf, rg, fd, zoxide, btop, Yazi, Caja)" && MOD_TERMINAL=1
   confirm "  4. Audio & Music (MPD user service, rmpc)" && MOD_AUDIO=1
   confirm "  5. Development (Kickstart.nvim, C/C++/Python/JS/TS toolchains)" && MOD_DEVELOPMENT=1
   confirm "  6. Productivity (Obsidian + FocusVault, Flameshot, focus-timer, PDF reader)" && MOD_PRODUCTIVITY=1
@@ -130,7 +130,7 @@ run_system_check() {
 
   local disk_mb
   disk_mb="$(available_disk_mb "$FOCUSOS_HOME")"
-  if [[ -n "$disk_mb" && "$disk_mb" -lt 2048 ]]; then
+  if [[ "$disk_mb" =~ ^[0-9]+$ && "$disk_mb" -lt 2048 ]]; then
     log_warn "Low disk space on $FOCUSOS_HOME (${disk_mb} MiB available; >= 2048 MiB recommended)."
   else
     log_ok "Disk space check passed (${disk_mb:-unknown} MiB available)."
@@ -150,13 +150,116 @@ run_system_check() {
 
   log_info "Checking installed tools:"
   local tool
-  for tool in Xorg startx i3 polybar rofi dunst picom kitty tmux fzf rg fd zoxide btop yazi caja mpd rmpc nvim obsidian flameshot kdenlive glaxnimate audacity feh brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
+  for tool in Xorg startx i3 polybar rofi dunst picom kitty zsh tmux fzf rg fd zoxide btop yazi caja mpd rmpc nvim obsidian flameshot kdenlive glaxnimate audacity feh brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
     if command -v "$tool" >/dev/null 2>&1; then
       printf '  %b[✓]%b %-14s %s\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v "$tool")"
+    elif [[ "$tool" == "fd" ]] && command -v fdfind >/dev/null 2>&1; then
+      printf '  %b[✓]%b %-14s %s (via fdfind)\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v fdfind)"
     else
       printf '  %b[ ]%b %-14s missing\n' "$C_DIM" "$C_RESET" "$tool"
     fi
   done
+
+  log_info "Checking Zsh plugins & Nerd Fonts:"
+  local plugin
+  for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
+    if zsh_plugin_is_installed "$plugin"; then
+      printf '  %b[✓]%b %-26s installed\n' "$C_GREEN" "$C_RESET" "$plugin"
+    else
+      printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "$plugin"
+    fi
+  done
+
+  local font_spec fam subdir
+  for font_spec in "JetBrainsMono Nerd Font|JetBrainsMonoNerdFont" "Symbols Nerd Font Mono|NerdFontsSymbolsOnly"; do
+    fam="${font_spec%%|*}"
+    subdir="${font_spec#*|}"
+    if font_is_installed "$fam" "$FOCUSOS_HOME/.local/share/fonts/$subdir"; then
+      printf '  %b[✓]%b %-26s installed\n' "$C_GREEN" "$C_RESET" "$fam"
+    else
+      printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "$fam"
+    fi
+  done
+}
+
+verify_selected_modules() {
+  log_section "Post-Install Verification & Auto-Retry"
+
+  if [[ "$CONFIG_ONLY" -ne 1 ]]; then
+    if [[ "$MOD_CORE" -eq 1 ]]; then
+      verify_or_install_tool "curl"    "core_utils" || true
+      verify_or_install_tool "unzip"   "core_utils" || true
+      verify_or_install_tool "jq"      "core_utils" || true
+      verify_or_install_tool "python3" "python_pil" || true
+      ensure_nerd_fonts
+    fi
+
+    if [[ "$MOD_DESKTOP" -eq 1 ]]; then
+      verify_or_install_tool "i3"      "i3"      || true
+      verify_or_install_tool "polybar" "polybar" || true
+      verify_or_install_tool "rofi"    "rofi"    || true
+      verify_or_install_tool "dunst"   "dunst"   || true
+      verify_or_install_tool "picom"   "picom"   || true
+      verify_or_install_tool "feh"     "feh"     || true
+      verify_or_install_tool "i3lock"  "i3lock"  || true
+      verify_or_install_tool "xclip"   "xclip"   || true
+    fi
+
+    if [[ "$MOD_TERMINAL" -eq 1 ]]; then
+      verify_or_install_tool "kitty"     "kitty"   || true
+      verify_or_install_tool "zsh"       "zsh"     || true
+      verify_or_install_tool "tmux"      "tmux"    || true
+      verify_or_install_tool "fzf"       "fzf"     || true
+      verify_or_install_tool "rg"        "ripgrep" || true
+      verify_or_install_tool "fd|fdfind" "fd"      || true
+      verify_or_install_tool "zoxide"    "zoxide"  || true
+      verify_or_install_tool "btop"      "btop"    || true
+      verify_or_install_tool "caja"      "caja"    || true
+      ensure_nerd_fonts
+      ensure_zsh_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git" || true
+      ensure_zsh_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git" || true
+    fi
+
+    if [[ "$MOD_AUDIO" -eq 1 ]]; then
+      verify_or_install_tool "mpd" "mpd" || true
+      verify_or_install_tool "mpc" "mpd" || true
+    fi
+
+    if [[ "$MOD_DEVELOPMENT" -eq 1 ]]; then
+      verify_or_install_tool "nvim"    "neovim" || true
+      verify_or_install_tool "git"     "git"    || true
+      verify_or_install_tool "gcc"     "gcc"    || true
+      verify_or_install_tool "cmake"   "cmake"  || true
+      verify_or_install_tool "make"    "make"   || true
+      verify_or_install_tool "python3" "python" || true
+      verify_or_install_tool "node"    "nodejs" || true
+    fi
+
+    if [[ "$MOD_PRODUCTIVITY" -eq 1 ]]; then
+      verify_or_install_tool "flameshot" "flameshot" || true
+    fi
+
+    if [[ "$MOD_CREATIVE" -eq 1 ]]; then
+      verify_or_install_tool "kdenlive" "kdenlive" || true
+      verify_or_install_tool "audacity" "audacity" || true
+      verify_or_install_tool "ffmpeg"   "kdenlive" || true
+    fi
+  fi
+
+  if [[ "$PACKAGES_ONLY" -ne 1 && "$DRY_RUN" -ne 1 && "$MOD_TERMINAL" -eq 1 ]]; then
+    local cfg
+    for cfg in \
+      "$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc" \
+      "$FOCUSOS_CONFIG_DIR/kitty/kitty.conf" \
+      "$FOCUSOS_HOME/.zshrc"; do
+      if [[ -r "$cfg" ]]; then
+        log_ok "Verified config: $cfg"
+      else
+        log_error "Missing expected config after install: $cfg"
+        REPORT_FAILED+=("config:$cfg")
+      fi
+    done
+  fi
 }
 
 run_uninstall() {
@@ -286,6 +389,7 @@ main() {
   [[ "$MOD_CREATIVE" -eq 1 ]]     && source "$FOCUSOS_ROOT/setup/creative.sh"     && setup_creative
   [[ "$MOD_THEME" -eq 1 ]]        && source "$FOCUSOS_ROOT/setup/theme.sh"        && setup_theme
 
+  verify_selected_modules
   generate_report
 }
 

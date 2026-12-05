@@ -6,6 +6,9 @@ setup_terminal() {
 
   if [[ "$CONFIG_ONLY" -ne 1 ]]; then
     install_logical_packages \
+      core_utils \
+      git \
+      fonts_jetbrains \
       kitty \
       zsh \
       tmux \
@@ -17,6 +20,21 @@ setup_terminal() {
       yazi \
       yazi_previews \
       caja
+
+    # Ensure Nerd Fonts (for Kitty & Zsh prompt icons) and Zsh plugins are installed & verified
+    ensure_nerd_fonts
+    ensure_zsh_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git"
+    ensure_zsh_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git"
+
+    # Verify core terminal binaries are present (retrying install if any were missed)
+    verify_or_install_tool "kitty"     "kitty"   || true
+    verify_or_install_tool "zsh"       "zsh"     || true
+    verify_or_install_tool "tmux"      "tmux"    || true
+    verify_or_install_tool "fzf"       "fzf"     || true
+    verify_or_install_tool "rg"        "ripgrep" || true
+    verify_or_install_tool "fd|fdfind" "fd"      || true
+    verify_or_install_tool "zoxide"    "zoxide"  || true
+    verify_or_install_tool "btop"      "btop"    || true
   fi
 
   if [[ "$PACKAGES_ONLY" -ne 1 ]]; then
@@ -30,15 +48,42 @@ setup_terminal() {
     ensure_managed_block "$FOCUSOS_HOME/.bashrc" "BASHRC" \
       '[[ -r "$HOME/.config/focusos/focusos.bashrc" ]] && source "$HOME/.config/focusos/focusos.bashrc"'
 
-    # Source FocusOS zshrc cleanly via a managed block in ~/.zshrc
+    # Source FocusOS zshrc cleanly via a managed block in ~/.zshrc (with UTF-8 locale guarantee)
     ensure_managed_block "$FOCUSOS_HOME/.zshrc" "ZSHRC" \
-      '[[ -r "$HOME/.config/focusos/focusos.zshrc" ]] && source "$HOME/.config/focusos/focusos.zshrc"'
+      $'export LANG="${LANG:-en_US.UTF-8}"\n[[ -r "$HOME/.config/focusos/focusos.zshrc" ]] && source "$HOME/.config/focusos/focusos.zshrc"'
 
     # Provide Debian's fdfind -> fd user-local symlink if needed
     if [[ "$DRY_RUN" -ne 1 ]] && command -v fdfind >/dev/null 2>&1 && ! command -v fd >/dev/null 2>&1; then
       mkdir -p "$FOCUSOS_LOCAL_BIN"
       ln -sf "$(command -v fdfind)" "$FOCUSOS_LOCAL_BIN/fd"
       log_ok "Linked fdfind -> $FOCUSOS_LOCAL_BIN/fd"
+    fi
+
+    # Verify deployed Zsh config syntax
+    if [[ "$DRY_RUN" -ne 1 ]] && command -v zsh >/dev/null 2>&1 && [[ -f "$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc" ]]; then
+      if zsh -n "$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc"; then
+        log_ok "Verified Zsh configuration syntax: $FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc"
+      else
+        log_error "Zsh syntax check failed for $FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc"
+        REPORT_FAILED+=("zsh-syntax-check")
+      fi
+    fi
+
+    # Offer to set Zsh as default login shell (only in a real interactive session on real HOME)
+    if [[ "$DRY_RUN" -ne 1 && -t 0 && "$FOCUSOS_HOME" == "$HOME" ]] && command -v zsh >/dev/null 2>&1; then
+      local zsh_path
+      zsh_path="$(command -v zsh)"
+      if [[ "${SHELL:-}" != "$zsh_path" ]]; then
+        if confirm "Set Zsh ($zsh_path) as your default login shell?"; then
+          if chsh -s "$zsh_path" 2>/dev/null; then
+            log_ok "Default login shell set to $zsh_path (takes effect on next login)."
+          else
+            log_warn "Could not update default shell automatically. Run manually: chsh -s $zsh_path"
+          fi
+        fi
+      else
+        log_ok "Verified default shell is already Zsh ($zsh_path)"
+      fi
     fi
   fi
 }

@@ -52,6 +52,16 @@ else
   fail "python3 py_compile: scripts/focus-palette.py"
 fi
 
+if command -v zsh >/dev/null 2>&1; then
+  if zsh -n "$FOCUSOS_ROOT/configs/zsh/focusos.zshrc"; then
+    pass "zsh -n: configs/zsh/focusos.zshrc"
+  else
+    fail "zsh -n: configs/zsh/focusos.zshrc"
+  fi
+else
+  echo "[SKIP] zsh not installed on this machine"
+fi
+
 echo ""
 echo "=== 2. Distribution Detection Matrix ==="
 TMP_DIR="$(mktemp -d)"
@@ -141,6 +151,9 @@ for folder in 00-Inbox 01-Daily 02-Projects 03-Learning 04-Programming 05-Conten
   [[ -d "$SANDBOX_HOME/FocusVault/$folder" ]] && pass "FocusVault/$folder exists" || fail "FocusVault/$folder missing"
 done
 [[ -f "$SANDBOX_HOME/FocusVault/Templates/Daily-Note.md" ]] && pass "FocusVault Daily-Note template exists" || fail "Daily-Note template missing"
+[[ -f "$SANDBOX_HOME/.config/focusos/focusos.zshrc" ]] && pass "Deployed focusos.zshrc exists" || fail "focusos.zshrc missing"
+grep -Fq "focusos.zshrc" "$SANDBOX_HOME/.zshrc" && pass "Managed ZSHRC block added to ~/.zshrc" || fail "Managed ZSHRC block missing in ~/.zshrc"
+grep -Fq "JetBrainsMono Nerd Font" "$SANDBOX_HOME/.config/kitty/kitty.conf" && pass "Kitty configured with JetBrainsMono Nerd Font" || fail "Kitty Nerd Font config missing"
 
 # 4c. Idempotent repeated install
 if FOCUSOS_HOME="$SANDBOX_HOME" FOCUSOS_CONFIG_DIR="$SANDBOX_HOME/.config" FOCUSOS_LOCAL_BIN="$SANDBOX_HOME/.local/bin" \

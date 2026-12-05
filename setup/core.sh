@@ -13,6 +13,8 @@ setup_core() {
       papirus_icons \
       bibata_cursor \
       python_pil
+
+    ensure_nerd_fonts
   fi
 
   if [[ "$PACKAGES_ONLY" -ne 1 ]]; then
