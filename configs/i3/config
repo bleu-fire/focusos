@@ -113,10 +113,13 @@ bindsym $mod+Shift+s exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screen
 bindsym Shift+Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && exec flameshot full -c -d 150 -p "$HOME/Pictures/Screenshots"'
 bindsym $mod+Print exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-record'
 
-# --- Volume (PipeWire / PulseAudio) ---
+# --- Volume, Audio Port & Mic Control (PipeWire / PulseAudio) ---
+bindsym $mod+a exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-audio menu'
+bindsym $mod+Shift+a exec --no-startup-id pavucontrol
 bindsym XF86AudioRaiseVolume exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ || pactl set-sink-volume @DEFAULT_SINK@ +5%'
 bindsym XF86AudioLowerVolume exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- || pactl set-sink-volume @DEFAULT_SINK@ -5%'
 bindsym XF86AudioMute exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || pactl set-sink-mute @DEFAULT_SINK@ toggle'
+bindsym XF86AudioMicMute exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-audio mic-mute'
 bindsym XF86AudioPlay exec --no-startup-id sh -c 'command -v mpc >/dev/null && mpc toggle || playerctl play-pause'
 bindsym XF86AudioNext exec --no-startup-id sh -c 'command -v mpc >/dev/null && mpc next || playerctl next'
 bindsym XF86AudioPrev exec --no-startup-id sh -c 'command -v mpc >/dev/null && mpc prev || playerctl previous'

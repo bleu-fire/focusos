@@ -34,7 +34,7 @@ while IFS= read -r -d '' script; do
   else
     fail "bash -n: ${script#"$FOCUSOS_ROOT"/}"
   fi
-done < <(find "$FOCUSOS_ROOT" -type f \( -name '*.sh' -o -path "$FOCUSOS_ROOT/install.sh" -o -path "$FOCUSOS_ROOT/scripts/focus-theme" -o -path "$FOCUSOS_ROOT/scripts/focus-wallpaper" -o -path "$FOCUSOS_ROOT/scripts/focus-timer" -o -path "$FOCUSOS_ROOT/scripts/focus-sysinfo" -o -path "$FOCUSOS_ROOT/scripts/focus-record" -o -path "$FOCUSOS_ROOT/scripts/focus-daily" \) -print0 | sort -z)
+done < <(find "$FOCUSOS_ROOT" -type f \( -name '*.sh' -o -path "$FOCUSOS_ROOT/install.sh" -o -path "$FOCUSOS_ROOT/scripts/focus-theme" -o -path "$FOCUSOS_ROOT/scripts/focus-wallpaper" -o -path "$FOCUSOS_ROOT/scripts/focus-audio" -o -path "$FOCUSOS_ROOT/scripts/focus-timer" -o -path "$FOCUSOS_ROOT/scripts/focus-sysinfo" -o -path "$FOCUSOS_ROOT/scripts/focus-record" -o -path "$FOCUSOS_ROOT/scripts/focus-daily" \) -print0 | sort -z)
 
 if command -v shellcheck >/dev/null 2>&1; then
   if shellcheck -x "$FOCUSOS_ROOT/install.sh" "$FOCUSOS_ROOT/lib/"*.sh "$FOCUSOS_ROOT/setup/"*.sh; then
@@ -114,7 +114,7 @@ REQUIRED_KEYS=(
   core_utils fonts_roboto fonts_jetbrains papirus_icons
   xorg i3 polybar rofi dunst picom feh mpv xss_lock i3lock brightnessctl playerctl acpi upower
   kitty zsh tmux fzf ripgrep fd zoxide btop yazi caja
-  mpd rmpc neovim gcc clang gdb lldb cmake ninja make git python nodejs npm typescript
+  mpd rmpc pipewire_tools neovim gcc clang gdb lldb cmake ninja make git python nodejs npm typescript
   obsidian flameshot pdf_reader kdenlive glaxnimate audacity
 )
 

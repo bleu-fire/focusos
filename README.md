@@ -95,6 +95,7 @@ Shared palette files are written to `~/.config/focusos/theme/`:
 | `Super + Tab` | Rofi window switcher |
 | `Super + e` / `Super + Shift + e` | Yazi (terminal) / Caja (GUI) |
 | `Super + n` / `Super + m` / `Super + o` | Neovim / rmpc (Music) / Obsidian |
+| `Super + a` / `Super + Shift + a` | Audio output, port & microphone switcher (`focus-audio`) / Volume mixer (`pavucontrol`) |
 | `Super + 1..6` | Switch workspaces (`LEARN`, `CODE`, `WEB`, `NOTES`, `MEDIA`, `TERMINAL`) |
 | `Super + h/j/k/l` | Focus left/down/up/right |
 | `Super + q` | Close window |

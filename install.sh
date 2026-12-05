@@ -157,7 +157,7 @@ run_system_check() {
 
   log_info "Checking installed tools:"
   local tool
-  for tool in Xorg startx i3 polybar rofi dunst picom feh mpv i3lock xss-lock xclip kitty zsh tmux fzf rg fd zoxide btop yazi caja mpd mpc rmpc nvim obsidian flameshot kdenlive glaxnimate audacity ffmpeg brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
+  for tool in Xorg startx i3 polybar rofi dunst picom feh mpv i3lock xss-lock xclip kitty zsh tmux fzf rg fd zoxide btop yazi caja wpctl pactl pavucontrol amixer mpd mpc rmpc nvim obsidian flameshot kdenlive glaxnimate audacity ffmpeg brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
     if command -v "$tool" >/dev/null 2>&1; then
       printf '  %b[✓]%b %-14s %s\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v "$tool")"
     elif [[ -x "$FOCUSOS_LOCAL_BIN/$tool" ]]; then
@@ -173,7 +173,7 @@ run_system_check() {
 
   log_info "Checking FocusOS scripts, wallpapers, themes, Zsh, Neovim & fonts:"
   local helper
-  for helper in focus-theme focus-wallpaper focus-timer focus-daily focus-record focus-sysinfo; do
+  for helper in focus-theme focus-wallpaper focus-audio focus-timer focus-daily focus-record focus-sysinfo; do
     if [[ -x "$FOCUSOS_LOCAL_BIN/$helper" ]]; then
       printf '  %b[✓]%b %-26s %s\n' "$C_GREEN" "$C_RESET" "$helper" "$FOCUSOS_LOCAL_BIN/$helper"
     else
@@ -291,8 +291,12 @@ verify_selected_modules() {
     fi
 
     if [[ "$MOD_AUDIO" -eq 1 ]]; then
-      verify_or_install_tool "mpd" "mpd" || true
-      verify_or_install_tool "mpc" "mpd" || true
+      verify_or_install_tool "pactl"       "pipewire_tools" || true
+      verify_or_install_tool "wpctl"       "pipewire_tools" || true
+      verify_or_install_tool "pavucontrol" "pipewire_tools" || true
+      verify_or_install_tool "amixer"      "pipewire_tools" || true
+      verify_or_install_tool "mpd"         "mpd"            || true
+      verify_or_install_tool "mpc"         "mpd"            || true
       ensure_rmpc || true
     fi
 
@@ -357,6 +361,7 @@ verify_selected_modules() {
 
     if [[ "$MOD_AUDIO" -eq 1 ]]; then
       for cfg in \
+        "$FOCUSOS_LOCAL_BIN/focus-audio" \
         "$FOCUSOS_CONFIG_DIR/mpd/mpd.conf" \
         "$FOCUSOS_CONFIG_DIR/rmpc/config.ron"; do
         if [[ -r "$cfg" ]]; then
@@ -413,7 +418,7 @@ run_uninstall() {
   rollback_backup || true
 
   local bin
-  for bin in focus-theme focus-wallpaper focus-timer focus-sysinfo focus-record focus-daily; do
+  for bin in focus-theme focus-wallpaper focus-audio focus-timer focus-sysinfo focus-record focus-daily; do
     if [[ -e "$FOCUSOS_LOCAL_BIN/$bin" || -L "$FOCUSOS_LOCAL_BIN/$bin" ]]; then
       run_cmd rm -f "$FOCUSOS_LOCAL_BIN/$bin"
       log_ok "Removed $FOCUSOS_LOCAL_BIN/$bin"

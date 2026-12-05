@@ -1,0 +1,336 @@
+#!/usr/bin/env bash
+# focus-audio — FocusOS Audio Output, Port, Profile & Microphone Switcher / Fixer
+# Works with PipeWire (pipewire-pulse / WirePlumber) and PulseAudio.
+# Usage: focus-audio [menu|output|mic|profile|mic-mute|fix|status]
+
+set -Eeuo pipefail
+
+export PATH="$HOME/.local/bin:$PATH"
+
+notify() {
+  local title="$1" body="$2"
+  command -v notify-send >/dev/null 2>&1 && notify-send -u low "$title" "$body" 2>/dev/null || true
+}
+
+rofi_pick() {
+  local prompt="$1"
+  if command -v rofi >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    rofi -dmenu -i -p "$prompt" || true
+  else
+    cat
+  fi
+}
+
+# Automatically enable PipeWire user services and unmute ALSA/PipeWire audio & mic
+fix_audio() {
+  if command -v systemctl >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; then
+    if systemctl --user list-unit-files 2>/dev/null | grep -q '^pipewire\.socket'; then
+      systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service >/dev/null 2>&1 || true
+      systemctl --user restart pipewire pipewire-pulse wireplumber >/dev/null 2>&1 || true
+    fi
+  fi
+
+  # Unmute default sink & source via wpctl / pactl
+  if command -v wpctl >/dev/null 2>&1; then
+    wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 2>/dev/null || true
+    wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0 2>/dev/null || true
+  fi
+  if command -v pactl >/dev/null 2>&1; then
+    pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null || true
+    pactl set-source-mute @DEFAULT_SOURCE@ 0 2>/dev/null || true
+  fi
+
+  # Unmute ALSA hardware playback & capture controls on all cards
+  if command -v amixer >/dev/null 2>&1; then
+    local card ctrl
+    for card in $(awk '/^[[:space:]]*[0-9]+ \[/ {print $1}' /proc/asound/cards 2>/dev/null || true); do
+      for ctrl in Master PCM Speaker Headphone "Auto-Mute Mode" Capture Mic "Internal Mic" "Headset Mic"; do
+        if [[ "$ctrl" == "Auto-Mute Mode" ]]; then
+          continue
+        fi
+        amixer -q -c "$card" sset "$ctrl" unmute 2>/dev/null || true
+        if [[ "$ctrl" == "Capture" || "$ctrl" == "Mic" || "$ctrl" == "Internal Mic" || "$ctrl" == "Headset Mic" ]]; then
+          amixer -q -c "$card" sset "$ctrl" cap 2>/dev/null || true
+        fi
+      done
+    done
+  fi
+
+  notify "FocusOS Audio" "Audio stack & microphone channels refreshed"
+}
+
+toggle_mic_mute() {
+  if command -v wpctl >/dev/null 2>&1; then
+    wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle 2>/dev/null || true
+    if wpctl get-volume @DEFAULT_AUDIO_SOURCE@ 2>/dev/null | grep -q MUTED; then
+      notify "Microphone" "Muted"
+    else
+      notify "Microphone" "Active (Unmuted)"
+    fi
+  elif command -v pactl >/dev/null 2>&1; then
+    pactl set-source-mute @DEFAULT_SOURCE@ toggle 2>/dev/null || true
+    if pactl get-source-mute @DEFAULT_SOURCE@ 2>/dev/null | grep -qi yes; then
+      notify "Microphone" "Muted"
+    else
+      notify "Microphone" "Active (Unmuted)"
+    fi
+  else
+    notify "Microphone" "Install wireplumber or pulseaudio-utils"
+  fi
+}
+
+# List and switch audio output sinks + individual hardware ports (Speakers, Headphones, HDMI, USB, BT)
+select_output() {
+  if ! command -v pactl >/dev/null 2>&1; then
+    if command -v pavucontrol >/dev/null 2>&1; then
+      nohup pavucontrol -t 3 >/dev/null 2>&1 &
+    else
+      notify "FocusOS Audio" "pactl not found (install pulseaudio-utils)"
+    fi
+    return 0
+  fi
+
+  local entries
+  entries="$(python3 - <<'PY'
+import json, subprocess, sys
+
+try:
+    info = subprocess.check_output(["pactl", "-f", "json", "info"], text=True)
+    default_sink = json.loads(info).get("default_sink_name", "")
+    sinks = json.loads(subprocess.check_output(["pactl", "-f", "json", "list", "sinks"], text=True))
+except Exception:
+    sys.exit(0)
+
+for s in sinks:
+    name = s.get("name", "")
+    desc = s.get("description") or name
+    active_port = s.get("active_port") or ""
+    ports = s.get("ports") or []
+    is_def = (name == default_sink)
+
+    if ports:
+        for p in ports:
+            avail = (p.get("availability") or "").lower()
+            if avail == "not available":
+                continue
+            pname = p.get("name", "")
+            pdesc = p.get("description") or pname
+            mark = "● " if (is_def and pname == active_port) else "  "
+            print(f"{mark}{desc} — {pdesc}\t{name}\t{pname}")
+    else:
+        mark = "● " if is_def else "  "
+        print(f"{mark}{desc}\t{name}\t")
+PY
+)"
+
+  if [[ -z "$entries" ]]; then
+    notify "FocusOS Audio" "No audio output devices found"
+    return 1
+  fi
+
+  local choice
+  choice="$(printf '%s\n' "$entries" | cut -f1 | rofi_pick "AUDIO OUTPUT")"
+  [[ -z "$choice" ]] && return 0
+
+  local target_sink target_port
+  while IFS=$'\t' read -r label sname pname; do
+    if [[ "$label" == "$choice" ]]; then
+      target_sink="$sname"
+      target_port="$pname"
+      break
+    fi
+  done <<< "$entries"
+
+  [[ -z "${target_sink:-}" ]] && return 0
+
+  pactl set-default-sink "$target_sink" 2>/dev/null || true
+  [[ -n "${target_port:-}" ]] && pactl set-sink-port "$target_sink" "$target_port" 2>/dev/null || true
+  pactl set-sink-mute "$target_sink" 0 2>/dev/null || true
+
+  # Move all active audio playback streams immediately to the newly chosen output
+  local stream_id
+  while read -r stream_id _; do
+    [[ -n "$stream_id" ]] && pactl move-sink-input "$stream_id" "$target_sink" 2>/dev/null || true
+  done < <(pactl list short sink-inputs 2>/dev/null || true)
+
+  notify "Audio Output" "${choice#● }"
+}
+
+# List and switch microphone sources + individual hardware ports (Internal Mic, Headset Mic, USB, BT)
+select_mic() {
+  if ! command -v pactl >/dev/null 2>&1; then
+    if command -v pavucontrol >/dev/null 2>&1; then
+      nohup pavucontrol -t 4 >/dev/null 2>&1 &
+    else
+      notify "FocusOS Audio" "pactl not found (install pulseaudio-utils)"
+    fi
+    return 0
+  fi
+
+  local entries
+  entries="$(python3 - <<'PY'
+import json, subprocess, sys
+
+try:
+    info = subprocess.check_output(["pactl", "-f", "json", "info"], text=True)
+    default_src = json.loads(info).get("default_source_name", "")
+    sources = json.loads(subprocess.check_output(["pactl", "-f", "json", "list", "sources"], text=True))
+except Exception:
+    sys.exit(0)
+
+for s in sources:
+    name = s.get("name", "")
+    # Skip output monitor pseudo-sources so only real microphones appear
+    if name.endswith(".monitor") or s.get("monitor_source"):
+        continue
+    desc = s.get("description") or name
+    active_port = s.get("active_port") or ""
+    ports = s.get("ports") or []
+    is_def = (name == default_src)
+
+    if ports:
+        for p in ports:
+            avail = (p.get("availability") or "").lower()
+            if avail == "not available":
+                continue
+            pname = p.get("name", "")
+            pdesc = p.get("description") or pname
+            mark = "● " if (is_def and pname == active_port) else "  "
+            print(f"{mark}{desc} — {pdesc}\t{name}\t{pname}")
+    else:
+        mark = "● " if is_def else "  "
+        print(f"{mark}{desc}\t{name}\t")
+PY
+)"
+
+  if [[ -z "$entries" ]]; then
+    notify "FocusOS Audio" "No microphone input devices found"
+    return 1
+  fi
+
+  local choice
+  choice="$(printf '%s\n' "$entries" | cut -f1 | rofi_pick "MICROPHONE")"
+  [[ -z "$choice" ]] && return 0
+
+  local target_src target_port
+  while IFS=$'\t' read -r label sname pname; do
+    if [[ "$label" == "$choice" ]]; then
+      target_src="$sname"
+      target_port="$pname"
+      break
+    fi
+  done <<< "$entries"
+
+  [[ -z "${target_src:-}" ]] && return 0
+
+  pactl set-default-source "$target_src" 2>/dev/null || true
+  [[ -n "${target_port:-}" ]] && pactl set-source-port "$target_src" "$target_port" 2>/dev/null || true
+  pactl set-source-mute "$target_src" 0 2>/dev/null || true
+
+  # Move all active recording streams immediately to the newly chosen microphone
+  local stream_id
+  while read -r stream_id _; do
+    [[ -n "$stream_id" ]] && pactl move-source-output "$stream_id" "$target_src" 2>/dev/null || true
+  done < <(pactl list short source-outputs 2>/dev/null || true)
+
+  notify "Microphone Input" "${choice#● }"
+}
+
+# Switch audio card profiles (e.g. Analog Duplex, HDMI, Bluetooth A2DP vs Headset HFP)
+select_profile() {
+  if ! command -v pactl >/dev/null 2>&1; then
+    notify "FocusOS Audio" "pactl not found (install pulseaudio-utils)"
+    return 1
+  fi
+
+  local entries
+  entries="$(python3 - <<'PY'
+import json, subprocess, sys
+
+try:
+    cards = json.loads(subprocess.check_output(["pactl", "-f", "json", "list", "cards"], text=True))
+except Exception:
+    sys.exit(0)
+
+for c in cards:
+    cname = c.get("name", "")
+    props = c.get("properties") or {}
+    cdesc = props.get("device.description") or props.get("alsa.card_name") or cname
+    active = c.get("active_profile") or ""
+    profiles = c.get("profiles") or {}
+    for pname, pinfo in profiles.items():
+        if pname == "off":
+            continue
+        if pinfo.get("available") is False:
+            continue
+        pdesc = pinfo.get("description") or pname
+        mark = "● " if pname == active else "  "
+        print(f"{mark}{cdesc}: {pdesc}\t{cname}\t{pname}")
+PY
+)"
+
+  [[ -z "$entries" ]] && { notify "FocusOS Audio" "No audio cards found"; return 1; }
+
+  local choice
+  choice="$(printf '%s\n' "$entries" | cut -f1 | rofi_pick "AUDIO PROFILE")"
+  [[ -z "$choice" ]] && return 0
+
+  local target_card target_profile
+  while IFS=$'\t' read -r label cname pname; do
+    if [[ "$label" == "$choice" ]]; then
+      target_card="$cname"
+      target_profile="$pname"
+      break
+    fi
+  done <<< "$entries"
+
+  [[ -z "${target_card:-}" ]] && return 0
+  pactl set-card-profile "$target_card" "$target_profile" 2>/dev/null || true
+  notify "Audio Profile" "${choice#● }"
+}
+
+print_status() {
+  if command -v pactl >/dev/null 2>&1; then
+    printf 'Default Output: %s\n' "$(pactl get-default-sink 2>/dev/null || echo unknown)"
+    printf 'Default Mic   : %s\n' "$(pactl get-default-source 2>/dev/null || echo unknown)"
+  elif command -v wpctl >/dev/null 2>&1; then
+    wpctl status
+  else
+    echo "Neither pactl nor wpctl found."
+  fi
+}
+
+show_menu() {
+  local action
+  action="$(printf '%s\n' \
+    "Select Audio Output / Port (Speakers, Headphones, HDMI, USB)" \
+    "Select Microphone Input (Internal, Headset, USB, Bluetooth)" \
+    "Select Audio Card Profile (Duplex, HDMI, Bluetooth HFP/A2DP)" \
+    "Toggle Microphone Mute" \
+    "Fix / Restart Audio & Unmute Mic" \
+    "Open Volume Mixer (pavucontrol)" \
+    | rofi_pick "AUDIO")"
+
+  case "$action" in
+    "Select Audio Output"*)   select_output ;;
+    "Select Microphone"*)     select_mic ;;
+    "Select Audio Card"*)     select_profile ;;
+    "Toggle Microphone"*)     toggle_mic_mute ;;
+    "Fix / Restart"*)         fix_audio ;;
+    "Open Volume Mixer"*)     command -v pavucontrol >/dev/null 2>&1 && nohup pavucontrol >/dev/null 2>&1 & ;;
+  esac
+}
+
+case "${1:-menu}" in
+  menu)     show_menu ;;
+  output)   select_output ;;
+  mic)      select_mic ;;
+  profile)  select_profile ;;
+  mic-mute) toggle_mic_mute ;;
+  fix)      fix_audio ;;
+  status)   print_status ;;
+  *)
+    echo "Usage: focus-audio [menu|output|mic|profile|mic-mute|fix|status]" >&2
+    exit 2
+    ;;
+esac
