@@ -68,6 +68,12 @@ else
   fail "bash source guard: configs/zsh/focusos.zshrc errored in Bash"
 fi
 
+if bash -n "$FOCUSOS_ROOT/configs/bash/focusos.bashrc"; then
+  pass "bash -n: configs/bash/focusos.bashrc"
+else
+  fail "bash -n: configs/bash/focusos.bashrc"
+fi
+
 if command -v i3 >/dev/null 2>&1; then
   if i3 -C -c "$FOCUSOS_ROOT/configs/i3/config" >/dev/null 2>&1; then
     pass "i3 -C: configs/i3/config"

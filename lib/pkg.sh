@@ -97,6 +97,30 @@ pacman_run_with_retry() {
   return "$rc"
 }
 
+# Repair interrupted Debian/Ubuntu dpkg/apt state and retry safely
+apt_repair_db() {
+  if [[ "$DRY_RUN" -eq 1 || "$PKG_MANAGER" != "apt" ]]; then
+    return 0
+  fi
+  log_warn "Attempting Debian apt/dpkg database repair (dpkg --configure -a && apt-get -f install)..."
+  require_sudo
+  sudo DEBIAN_FRONTEND=noninteractive dpkg --configure -a || true
+  sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -f -y || true
+  sudo apt-get -o DPkg::Lock::Timeout=60 update -qq || true
+}
+
+apt_run_with_retry() {
+  local rc=0
+  "$@" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
+    return 0
+  fi
+  apt_repair_db
+  rc=0
+  "$@" || rc=$?
+  return "$rc"
+}
+
 load_package_map() {
   FOCUSOS_PKG_MAP=()
   local map_file="$FOCUSOS_ROOT/packages/${DISTRO_FAMILY}.conf"
@@ -129,7 +153,7 @@ pkg_refresh_index() {
   fi
   require_sudo
   case "$PKG_MANAGER" in
-    apt)    run_cmd sudo apt-get -o DPkg::Lock::Timeout=60 update -qq ;;
+    apt)    apt_run_with_retry run_cmd sudo apt-get -o DPkg::Lock::Timeout=60 update -qq ;;
     pacman) pacman_run_with_retry run_cmd sudo pacman -Sy --noconfirm ;;
     dnf)    run_cmd sudo dnf makecache -q ;;
     *)
@@ -183,7 +207,7 @@ pkg_install_native() {
   pkg_refresh_index
   local rc=0
   case "$PKG_MANAGER" in
-    apt)    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends "$pkg" || rc=$? ;;
+    apt)    apt_run_with_retry sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends "$pkg" || rc=$? ;;
     pacman) pacman_run_with_retry sudo pacman -S --needed --noconfirm "$pkg" || rc=$? ;;
     dnf)    sudo dnf install -y "$pkg" || rc=$? ;;
     *)      rc=1 ;;
@@ -219,7 +243,7 @@ pkg_install_native_batch() {
 
   local rc=0
   case "$PKG_MANAGER" in
-    apt)    sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends "${pkgs[@]}" || rc=$? ;;
+    apt)    apt_run_with_retry sudo DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=60 install -y --no-install-recommends "${pkgs[@]}" || rc=$? ;;
     pacman) pacman_run_with_retry sudo pacman -S --needed --noconfirm "${pkgs[@]}" || rc=$? ;;
     dnf)    sudo dnf install -y "${pkgs[@]}" || rc=$? ;;
     *)      rc=1 ;;

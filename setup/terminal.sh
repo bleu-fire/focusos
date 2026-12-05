@@ -69,21 +69,36 @@ setup_terminal() {
       fi
     fi
 
+    # Make Kitty launch Zsh immediately whenever Zsh is installed (even before re-login)
+    if [[ "$DRY_RUN" -ne 1 ]] && command -v zsh >/dev/null 2>&1; then
+      local kitty_zsh
+      kitty_zsh="$(command -v zsh)"
+      cat > "$FOCUSOS_CONFIG_DIR/kitty/shell.conf" <<EOF
+# FocusOS Kitty Shell Override (auto-configured to Zsh)
+shell ${kitty_zsh}
+EOF
+      log_ok "Configured Kitty to launch Zsh automatically ($kitty_zsh)"
+    fi
+
     # Set Zsh as default login shell automatically during full installs (safe: only on real HOME)
     if [[ "$DRY_RUN" -ne 1 && "$CONFIG_ONLY" -ne 1 && "$FOCUSOS_HOME" == "$HOME" ]] && command -v zsh >/dev/null 2>&1; then
-      local zsh_path current_shell
+      local zsh_path current_shell target_user
       zsh_path="$(command -v zsh)"
-      current_shell="$(getent passwd "${USER:-$(id -un)}" 2>/dev/null | cut -d: -f7 || printf '%s' "${SHELL:-}")"
+      target_user="${USER:-$(id -un)}"
+      current_shell="$(getent passwd "$target_user" 2>/dev/null | cut -d: -f7 || printf '%s' "${SHELL:-}")"
       if [[ "$current_shell" != "$zsh_path" ]]; then
         if confirm "Set Zsh ($zsh_path) as your default login shell?"; then
-          if command -v sudo >/dev/null 2>&1 && sudo -n chsh -s "$zsh_path" "${USER:-$(id -un)}" 2>/dev/null; then
-            log_ok "Default login shell set to $zsh_path (takes effect on next login; run 'exec zsh' now)."
-          elif [[ -t 0 ]] && sudo chsh -s "$zsh_path" "${USER:-$(id -un)}" 2>/dev/null; then
-            log_ok "Default login shell set to $zsh_path (takes effect on next login; run 'exec zsh' now)."
+          if command -v sudo >/dev/null 2>&1; then
+            require_sudo
+            if sudo chsh -s "$zsh_path" "$target_user" 2>/dev/null; then
+              log_ok "Default login shell set to $zsh_path (new Kitty windows already use Zsh)."
+            else
+              log_warn "Could not update login shell automatically. Run manually: sudo chsh -s $zsh_path $target_user"
+            fi
           elif [[ -t 0 ]] && chsh -s "$zsh_path" 2>/dev/null; then
-            log_ok "Default login shell set to $zsh_path (takes effect on next login; run 'exec zsh' now)."
+            log_ok "Default login shell set to $zsh_path (new Kitty windows already use Zsh)."
           else
-            log_warn "Could not update default shell automatically. Run manually: chsh -s $zsh_path"
+            log_warn "Could not update login shell automatically. Run manually: chsh -s $zsh_path"
           fi
         fi
       else
