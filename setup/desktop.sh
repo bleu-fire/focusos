@@ -14,6 +14,7 @@ setup_desktop() {
       dunst \
       picom \
       feh \
+      mpv \
       xss_lock \
       i3lock \
       brightnessctl \

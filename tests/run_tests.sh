@@ -90,7 +90,7 @@ echo ""
 echo "=== 3. Package Mapping Completeness ==="
 REQUIRED_KEYS=(
   core_utils fonts_roboto fonts_jetbrains papirus_icons
-  xorg i3 polybar rofi dunst picom feh xss_lock i3lock brightnessctl playerctl acpi upower
+  xorg i3 polybar rofi dunst picom feh mpv xss_lock i3lock brightnessctl playerctl acpi upower
   kitty zsh tmux fzf ripgrep fd zoxide btop yazi caja
   mpd rmpc neovim gcc clang gdb lldb cmake ninja make git python nodejs npm typescript
   obsidian flameshot pdf_reader kdenlive glaxnimate audacity

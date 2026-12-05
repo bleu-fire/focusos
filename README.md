@@ -94,12 +94,14 @@ Shared palette files are written to `~/.config/focusos/theme/`:
 | `Super + d` | Rofi application launcher |
 | `Super + Tab` | Rofi window switcher |
 | `Super + e` / `Super + Shift + e` | Yazi (terminal) / Caja (GUI) |
+| `Super + n` / `Super + m` / `Super + o` | Neovim / rmpc (Music) / Obsidian |
 | `Super + 1..6` | Switch workspaces (`LEARN`, `CODE`, `WEB`, `NOTES`, `MEDIA`, `TERMINAL`) |
 | `Super + h/j/k/l` | Focus left/down/up/right |
 | `Super + q` | Close window |
-| `Print` | Flameshot selection screenshot (`~/Pictures/Screenshots`) |
-| `Super + Shift + w` | Wallpaper selector |
-| `Super + Shift + t` | Cycle FocusOS theme |
+| `Print` / `Super + Print` | Flameshot screenshot / Toggle screen recorder |
+| `Super + Shift + w` | Wallpaper selector (Rofi preview) |
+| `Super + Ctrl + Right` / `Left` | Next / previous wallpaper |
+| `Super + Shift + t` / `Super + Ctrl + t` | Cycle FocusOS theme / Dynamic wallpaper theme |
 | `Super + Escape` | Lock screen (`i3lock`) |
 | `Super + Shift + x` | Exit i3 (return to login screen / MATE) |
 

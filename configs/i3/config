@@ -54,17 +54,21 @@ for_window [class="^(?i)(pavucontrol|blueman-manager|nm-connection-editor)$"] fl
 # --- Core Launchers & Shortcuts ---
 bindsym $mod+Return exec --no-startup-id kitty
 bindsym $mod+d exec --no-startup-id rofi -show drun
-bindsym $mod+Shift+d exec --no-startup-id focus-daily menu
+bindsym $mod+Shift+d exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-daily menu'
 bindsym $mod+Tab exec --no-startup-id rofi -show window
-bindsym $mod+e exec --no-startup-id kitty -e yazi
+bindsym $mod+e exec --no-startup-id kitty -e sh -c 'PATH="$HOME/.local/bin:$PATH" exec yazi'
 bindsym $mod+Shift+e exec --no-startup-id caja
 bindsym $mod+n exec --no-startup-id kitty -e nvim
-bindsym $mod+o workspace $ws4; exec --no-startup-id sh -c 'command -v obsidian >/dev/null 2>&1 && exec obsidian || exec flatpak run md.obsidian.Obsidian'
+bindsym $mod+m exec --no-startup-id kitty -e sh -c 'PATH="$HOME/.local/bin:$PATH" exec rmpc'
+bindsym $mod+o workspace $ws4; exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH"; command -v obsidian >/dev/null 2>&1 && exec obsidian || exec flatpak run md.obsidian.Obsidian'
 bindsym $mod+q kill
 
 # Wallpaper & Theme Switcher
-bindsym $mod+Shift+w exec --no-startup-id focus-wallpaper select
-bindsym $mod+Shift+t exec --no-startup-id focus-theme next
+bindsym $mod+Shift+w exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-wallpaper select'
+bindsym $mod+Ctrl+Right exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-wallpaper next'
+bindsym $mod+Ctrl+Left exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-wallpaper previous'
+bindsym $mod+Shift+t exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-theme next'
+bindsym $mod+Ctrl+t exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-theme dynamic'
 
 # --- Vim-style Focus & Movement ---
 bindsym $mod+h focus left
@@ -107,7 +111,7 @@ bindsym $mod+r mode "resize"
 bindsym --release Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && flameshot gui -p "$HOME/Pictures/Screenshots"'
 bindsym --release $mod+Shift+s exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && flameshot gui -p "$HOME/Pictures/Screenshots"'
 bindsym --release Shift+Print exec --no-startup-id sh -c 'mkdir -p "$HOME/Pictures/Screenshots" && flameshot full -c -p "$HOME/Pictures/Screenshots"'
-bindsym --release $mod+Print exec --no-startup-id focus-record
+bindsym --release $mod+Print exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-record'
 
 # --- Volume (PipeWire / PulseAudio) ---
 bindsym XF86AudioRaiseVolume exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ || pactl set-sink-volume @DEFAULT_SINK@ +5%'

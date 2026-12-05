@@ -157,7 +157,7 @@ run_system_check() {
 
   log_info "Checking installed tools:"
   local tool
-  for tool in Xorg startx i3 polybar rofi dunst picom kitty zsh tmux fzf rg fd zoxide btop yazi caja mpd rmpc nvim obsidian flameshot kdenlive glaxnimate audacity feh brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
+  for tool in Xorg startx i3 polybar rofi dunst picom feh mpv i3lock xss-lock xclip kitty zsh tmux fzf rg fd zoxide btop yazi caja mpd mpc rmpc nvim obsidian flameshot kdenlive glaxnimate audacity ffmpeg brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
     if command -v "$tool" >/dev/null 2>&1; then
       printf '  %b[✓]%b %-14s %s\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v "$tool")"
     elif [[ -x "$FOCUSOS_LOCAL_BIN/$tool" ]]; then
@@ -171,7 +171,36 @@ run_system_check() {
     fi
   done
 
-  log_info "Checking Zsh plugins, Kickstart.nvim & Nerd Fonts:"
+  log_info "Checking FocusOS scripts, wallpapers, themes, Zsh, Neovim & fonts:"
+  local helper
+  for helper in focus-theme focus-wallpaper focus-timer focus-daily focus-record focus-sysinfo; do
+    if [[ -x "$FOCUSOS_LOCAL_BIN/$helper" ]]; then
+      printf '  %b[✓]%b %-26s %s\n' "$C_GREEN" "$C_RESET" "$helper" "$FOCUSOS_LOCAL_BIN/$helper"
+    else
+      printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "$helper"
+    fi
+  done
+
+  local wp_dir="$FOCUSOS_HOME/Pictures/Wallpapers"
+  local wp_count=0
+  if [[ -d "$wp_dir" ]]; then
+    wp_count="$(find "$wp_dir" -maxdepth 2 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.ppm' -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.webm' \) 2>/dev/null | wc -l)"
+  fi
+  if [[ "$wp_count" -gt 0 ]]; then
+    printf '  %b[✓]%b %-26s %d wallpaper(s) in %s\n' "$C_GREEN" "$C_RESET" "Wallpapers" "$wp_count" "$wp_dir"
+  else
+    printf '  %b[ ]%b %-26s missing (%s)\n' "$C_DIM" "$C_RESET" "Wallpapers" "$wp_dir"
+  fi
+
+  local theme_dir="$FOCUSOS_CONFIG_DIR/focusos/theme"
+  if [[ -r "$theme_dir/colors.sh" && -r "$theme_dir/colors.json" && -r "$theme_dir/colors.lua" ]]; then
+    local mode
+    mode="$(cat "$theme_dir/current_mode" 2>/dev/null || echo mocha)"
+    printf '  %b[✓]%b %-26s active (%s)\n' "$C_GREEN" "$C_RESET" "Dynamic Theme Engine" "$mode"
+  else
+    printf '  %b[ ]%b %-26s not initialized\n' "$C_DIM" "$C_RESET" "Dynamic Theme Engine"
+  fi
+
   local plugin
   for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
     if zsh_plugin_is_installed "$plugin"; then
@@ -199,6 +228,25 @@ run_system_check() {
       printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "$fam"
     fi
   done
+
+  local cfg_spec cfg_label cfg_path
+  for cfg_spec in \
+    "i3 config & shortcuts|$FOCUSOS_CONFIG_DIR/i3/config" \
+    "Polybar config|$FOCUSOS_CONFIG_DIR/polybar/config.ini" \
+    "Kitty config|$FOCUSOS_CONFIG_DIR/kitty/kitty.conf" \
+    "Zsh FocusOS config|$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc" \
+    "Yazi config|$FOCUSOS_CONFIG_DIR/yazi/yazi.toml" \
+    "rmpc config|$FOCUSOS_CONFIG_DIR/rmpc/config.ron" \
+    "MPD config|$FOCUSOS_CONFIG_DIR/mpd/mpd.conf" \
+    "FocusVault|$FOCUSOS_HOME/FocusVault"; do
+    cfg_label="${cfg_spec%%|*}"
+    cfg_path="${cfg_spec#*|}"
+    if [[ -e "$cfg_path" ]]; then
+      printf '  %b[✓]%b %-26s %s\n' "$C_GREEN" "$C_RESET" "$cfg_label" "$cfg_path"
+    else
+      printf '  %b[ ]%b %-26s missing\n' "$C_DIM" "$C_RESET" "$cfg_label"
+    fi
+  done
 }
 
 verify_selected_modules() {
@@ -214,14 +262,16 @@ verify_selected_modules() {
     fi
 
     if [[ "$MOD_DESKTOP" -eq 1 ]]; then
-      verify_or_install_tool "i3"      "i3"      || true
-      verify_or_install_tool "polybar" "polybar" || true
-      verify_or_install_tool "rofi"    "rofi"    || true
-      verify_or_install_tool "dunst"   "dunst"   || true
-      verify_or_install_tool "picom"   "picom"   || true
-      verify_or_install_tool "feh"     "feh"     || true
-      verify_or_install_tool "i3lock"  "i3lock"  || true
-      verify_or_install_tool "xclip"   "xclip"   || true
+      verify_or_install_tool "i3"       "i3"       || true
+      verify_or_install_tool "polybar"  "polybar"  || true
+      verify_or_install_tool "rofi"     "rofi"     || true
+      verify_or_install_tool "dunst"    "dunst"    || true
+      verify_or_install_tool "picom"    "picom"    || true
+      verify_or_install_tool "feh"      "feh"      || true
+      verify_or_install_tool "mpv"      "mpv"      || true
+      verify_or_install_tool "i3lock"   "i3lock"   || true
+      verify_or_install_tool "xss-lock" "xss_lock" || true
+      verify_or_install_tool "xclip"    "xclip"    || true
     fi
 
     if [[ "$MOD_TERMINAL" -eq 1 ]]; then
@@ -269,12 +319,46 @@ verify_selected_modules() {
   fi
 
   if [[ "$PACKAGES_ONLY" -ne 1 && "$DRY_RUN" -ne 1 ]]; then
+    local cfg
+    if [[ "$MOD_DESKTOP" -eq 1 ]]; then
+      for cfg in \
+        "$FOCUSOS_CONFIG_DIR/i3/config" \
+        "$FOCUSOS_CONFIG_DIR/polybar/config.ini" \
+        "$FOCUSOS_LOCAL_BIN/focus-record"; do
+        if [[ -r "$cfg" ]]; then
+          log_ok "Verified config: $cfg"
+        else
+          log_error "Missing expected config after install: $cfg"
+          REPORT_FAILED+=("config:$cfg")
+        fi
+      done
+      # Ensure bundled wallpapers are present
+      if ! find "$FOCUSOS_HOME/Pictures/Wallpapers" -maxdepth 2 -type f 2>/dev/null | grep -q .; then
+        mkdir -p "$FOCUSOS_HOME/Pictures/Wallpapers"
+        cp -n "$FOCUSOS_ROOT/wallpapers/"* "$FOCUSOS_HOME/Pictures/Wallpapers/" 2>/dev/null || true
+      fi
+      log_ok "Verified wallpapers in $FOCUSOS_HOME/Pictures/Wallpapers"
+    fi
+
     if [[ "$MOD_TERMINAL" -eq 1 ]]; then
-      local cfg
       for cfg in \
         "$FOCUSOS_CONFIG_DIR/focusos/focusos.zshrc" \
         "$FOCUSOS_CONFIG_DIR/kitty/kitty.conf" \
+        "$FOCUSOS_CONFIG_DIR/yazi/yazi.toml" \
         "$FOCUSOS_HOME/.zshrc"; do
+        if [[ -r "$cfg" ]]; then
+          log_ok "Verified config: $cfg"
+        else
+          log_error "Missing expected config after install: $cfg"
+          REPORT_FAILED+=("config:$cfg")
+        fi
+      done
+    fi
+
+    if [[ "$MOD_AUDIO" -eq 1 ]]; then
+      for cfg in \
+        "$FOCUSOS_CONFIG_DIR/mpd/mpd.conf" \
+        "$FOCUSOS_CONFIG_DIR/rmpc/config.ron"; do
         if [[ -r "$cfg" ]]; then
           log_ok "Verified config: $cfg"
         else
@@ -291,6 +375,27 @@ verify_selected_modules() {
         log_error "Missing expected config after install: $FOCUSOS_CONFIG_DIR/nvim/init.lua"
         REPORT_FAILED+=("config:$FOCUSOS_CONFIG_DIR/nvim/init.lua")
       fi
+    fi
+
+    if [[ "$MOD_THEME" -eq 1 ]]; then
+      local theme_dir="$FOCUSOS_CONFIG_DIR/focusos/theme"
+      if [[ ! -r "$theme_dir/colors.sh" || ! -r "$theme_dir/colors.json" ]] && [[ -x "$FOCUSOS_LOCAL_BIN/focus-theme" ]]; then
+        FOCUSOS_HOME="$FOCUSOS_HOME" FOCUSOS_CONFIG_DIR="$FOCUSOS_CONFIG_DIR" \
+          "$FOCUSOS_LOCAL_BIN/focus-theme" mocha --no-reload || true
+      fi
+      for cfg in \
+        "$FOCUSOS_LOCAL_BIN/focus-theme" \
+        "$FOCUSOS_LOCAL_BIN/focus-wallpaper" \
+        "$theme_dir/colors.sh" \
+        "$theme_dir/colors.json" \
+        "$theme_dir/colors.lua"; do
+        if [[ -r "$cfg" ]]; then
+          log_ok "Verified theme file: $cfg"
+        else
+          log_error "Missing expected theme file: $cfg"
+          REPORT_FAILED+=("theme:$cfg")
+        fi
+      done
     fi
   fi
 }

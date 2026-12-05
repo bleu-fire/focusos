@@ -19,6 +19,21 @@ setup_theme() {
       [[ -z "$active_mode" ]] && active_mode="mocha"
     fi
 
+    if [[ "$DRY_RUN" -ne 1 && ! -f "$theme_dir/current_wallpaper" ]]; then
+      local default_wp=""
+      if [[ -f "$FOCUSOS_HOME/Pictures/Wallpapers/vintage-macintosh.jpg" ]]; then
+        default_wp="$FOCUSOS_HOME/Pictures/Wallpapers/vintage-macintosh.jpg"
+      elif [[ -f "$FOCUSOS_HOME/Pictures/Wallpapers/focusos-mocha.ppm" ]]; then
+        default_wp="$FOCUSOS_HOME/Pictures/Wallpapers/focusos-mocha.ppm"
+      elif [[ -f "$FOCUSOS_ROOT/wallpapers/vintage-macintosh.jpg" ]]; then
+        default_wp="$FOCUSOS_ROOT/wallpapers/vintage-macintosh.jpg"
+      fi
+      if [[ -n "$default_wp" ]]; then
+        mkdir -p "$theme_dir"
+        printf '%s\n' "$default_wp" > "$theme_dir/current_wallpaper"
+      fi
+    fi
+
     if [[ "$DRY_RUN" -eq 1 ]]; then
       log_info "[DRY-RUN] Would initialize FocusOS palette via focus-theme $active_mode"
     else
