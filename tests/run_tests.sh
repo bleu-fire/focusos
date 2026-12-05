@@ -176,6 +176,7 @@ done
 [[ -f "$SANDBOX_HOME/.config/focusos/focusos.zshrc" ]] && pass "Deployed focusos.zshrc exists" || fail "focusos.zshrc missing"
 grep -Fq "focusos.zshrc" "$SANDBOX_HOME/.zshrc" && pass "Managed ZSHRC block added to ~/.zshrc" || fail "Managed ZSHRC block missing in ~/.zshrc"
 grep -Fq "JetBrainsMono Nerd Font" "$SANDBOX_HOME/.config/kitty/kitty.conf" && pass "Kitty configured with JetBrainsMono Nerd Font" || fail "Kitty Nerd Font config missing"
+grep -Fq "RecordingDevice=pipewire" "$SANDBOX_HOME/.config/audacity/audacity.cfg" && pass "Audacity configured for PipeWire voice/mic recording" || fail "Audacity PipeWire config missing"
 
 # 4c. Idempotent repeated install
 if FOCUSOS_HOME="$SANDBOX_HOME" FOCUSOS_CONFIG_DIR="$SANDBOX_HOME/.config" FOCUSOS_LOCAL_BIN="$SANDBOX_HOME/.local/bin" \

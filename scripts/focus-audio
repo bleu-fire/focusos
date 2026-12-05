@@ -56,7 +56,45 @@ fix_audio() {
     done
   fi
 
-  notify "FocusOS Audio" "Audio stack & microphone channels refreshed"
+  # Ensure Audacity routes cleanly through PipeWire (avoids ALSA device-busy & USB mic sample-rate errors)
+  if command -v audacity >/dev/null 2>&1; then
+    local audacity_cfg="${XDG_CONFIG_HOME:-$HOME/.config}/audacity/audacity.cfg"
+    mkdir -p "$(dirname "$audacity_cfg")"
+    python3 - "$audacity_cfg" <<'PY' 2>/dev/null || true
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+lines = p.read_text(encoding="utf-8", errors="ignore").splitlines() if p.is_file() else ["NewPrefsInitialized=1"]
+updates = {
+    "AudioIO": {"Host": "ALSA", "PlaybackDevice": "pipewire", "RecordingDevice": "pipewire", "RecordChannels": "1"},
+    "SamplingRate": {"DefaultProjectSampleRate": "48000"},
+}
+out, sec, applied = [], "", {s: set() for s in updates}
+def flush(s):
+    if s in updates:
+        for k, v in updates[s].items():
+            if k not in applied[s]:
+                out.append(f"{k}={v}"); applied[s].add(k)
+for line in lines:
+    st = line.strip()
+    if st.startswith("[") and st.endswith("]"):
+        flush(sec); sec = st[1:-1]; out.append(line); continue
+    if sec in updates and "=" in line:
+        k = line.split("=", 1)[0].strip()
+        if k in updates[sec]:
+            out.append(f"{k}={updates[sec][k]}"); applied[sec].add(k); continue
+    out.append(line)
+flush(sec)
+for s, kv in updates.items():
+    if not applied[s]:
+        if out and out[-1].strip(): out.append("")
+        out.append(f"[{s}]")
+        for k, v in kv.items(): out.append(f"{k}={v}")
+p.write_text("\n".join(out) + "\n", encoding="utf-8")
+PY
+  fi
+
+  notify "FocusOS Audio" "Audio stack, microphone & Audacity config refreshed"
 }
 
 toggle_mic_mute() {
