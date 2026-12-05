@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# focus-sysinfo — Inspect RAM usage, top memory processes, and startup applications
+
+set -Eeuo pipefail
+
+printf '=== FocusOS Memory Usage ===\n'
+free -h
+
+printf '\n=== Top 10 Processes by RAM ===\n'
+ps -eo pid,comm,%mem,rss --sort=-rss | head -n 11
+
+printf '\n=== User Autostart Applications (~/.config/autostart) ===\n'
+if [[ -d "$HOME/.config/autostart" ]] && compgen -G "$HOME/.config/autostart/*.desktop" >/dev/null 2>&1; then
+  ls -1 "$HOME/.config/autostart"/*.desktop
+else
+  echo "  (none)"
+fi
+
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  printf '\n=== Enabled User Systemd Services ===\n'
+  systemctl --user list-unit-files --state=enabled --no-pager 2>/dev/null || echo "  (unavailable)"
+fi

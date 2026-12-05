@@ -1,0 +1,8 @@
+# FocusOS runtime logs, local backups, and Python bytecode
+logs/
+backups/
+*.log
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store

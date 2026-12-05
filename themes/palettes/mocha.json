@@ -1,0 +1,15 @@
+{
+  "name": "mocha",
+  "mode": "dark",
+  "bg": "#1E1E2E",
+  "surface": "#313244",
+  "overlay": "#45475A",
+  "fg": "#CDD6F4",
+  "subtext": "#A6ADC8",
+  "accent": "#F9E2AF",
+  "lavender": "#CBA6F7",
+  "yellow": "#F9E2AF",
+  "green": "#A6E3A1",
+  "red": "#F38BA8",
+  "blue": "#89B4FA"
+}

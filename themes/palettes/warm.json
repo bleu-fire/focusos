@@ -1,0 +1,15 @@
+{
+  "name": "warm",
+  "mode": "dark",
+  "bg": "#1D1A18",
+  "surface": "#2E2925",
+  "overlay": "#433C36",
+  "fg": "#F5E9D3",
+  "subtext": "#C2B59F",
+  "accent": "#F9E2AF",
+  "lavender": "#E5C07B",
+  "yellow": "#F9E2AF",
+  "green": "#A6E3A1",
+  "red": "#F38BA8",
+  "blue": "#94E2D5"
+}

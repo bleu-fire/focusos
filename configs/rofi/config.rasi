@@ -1,0 +1,120 @@
+/* FocusOS Rofi Launcher Configuration */
+
+configuration {
+  modi: "drun,run,window";
+  font: "Roboto 11";
+  show-icons: true;
+  icon-theme: "Papirus-Dark";
+  display-drun: "";
+  display-run: "";
+  display-window: "";
+  drun-display-format: "{name}";
+  disable-history: false;
+  sidebar-mode: false;
+}
+
+@import "~/.config/rofi/colors.rasi"
+
+* {
+  background-color: transparent;
+  text-color: @fg;
+  margin: 0;
+  padding: 0;
+  spacing: 0;
+}
+
+window {
+  location: center;
+  anchor: center;
+  width: 560px;
+  background-color: @bg;
+  border: 1px;
+  border-color: @overlay;
+  border-radius: 0px;
+  padding: 10px;
+}
+
+mainbox {
+  background-color: transparent;
+  spacing: 10px;
+  children: [ inputbar, listview ];
+}
+
+inputbar {
+  background-color: @surface;
+  border: 1px;
+  border-color: @overlay;
+  border-radius: 6px;
+  padding: 8px 12px;
+  spacing: 10px;
+  children: [ prompt, entry ];
+}
+
+prompt {
+  background-color: transparent;
+  text-color: @subtext;
+  font: "JetBrainsMono Nerd Font Propo, JetBrainsMono Nerd Font, JetBrains Mono 11";
+  vertical-align: 0.5;
+}
+
+entry {
+  background-color: transparent;
+  text-color: @fg;
+  cursor: text;
+  placeholder: "Search...";
+  placeholder-color: @subtext;
+  vertical-align: 0.5;
+}
+
+listview {
+  background-color: transparent;
+  lines: 15;
+  columns: 1;
+  fixed-height: true;
+  dynamic: true;
+  scrollbar: false;
+  spacing: 2px;
+}
+
+element {
+  background-color: transparent;
+  text-color: @fg;
+  orientation: horizontal;
+  padding: 7px 10px;
+  border: 1px;
+  border-color: transparent;
+  border-radius: 4px;
+  spacing: 12px;
+  children: [ element-icon, element-text ];
+}
+
+element normal.normal,
+element alternate.normal {
+  background-color: transparent;
+  text-color: @fg;
+}
+
+element selected.normal {
+  background-color: @surface;
+  text-color: @fg;
+  border: 1px;
+  border-color: @overlay;
+}
+
+element normal.urgent,
+element alternate.urgent,
+element selected.urgent {
+  text-color: @urgent;
+}
+
+element-icon {
+  size: 20px;
+  background-color: transparent;
+  vertical-align: 0.5;
+}
+
+element-text {
+  background-color: transparent;
+  text-color: inherit;
+  vertical-align: 0.5;
+}

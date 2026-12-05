@@ -1,0 +1,13 @@
+# FocusOS Kdenlive Lightweight Proxy & Hardware Acceleration Reference
+# Tuned for Intel Core i5 8th Gen + Intel UHD Graphics 620 (VA-API)
+
+[misc]
+enableproxy=true
+generateproxy=true
+proxyminsize=1000
+generateimageproxy=true
+proxyimageminsize=2000
+proxyparams=-vaapi_device /dev/dri/renderD128 -i -vf format=nv12,hwupload,scale_vaapi=w=640:h=-2 -c:v h264_vaapi -qp 26
+proxyextension=mkv
+autosave=true
+crashrecovery=true

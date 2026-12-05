@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# focus-theme — Global FocusOS theme switcher & live reloader
+# Usage: focus-theme <dynamic|mocha|warm|cool|mono|next|restore-default> [wallpaper] [--no-reload]
+
+set -Eeuo pipefail
+
+FOCUSOS_HOME="${FOCUSOS_HOME:-$HOME}"
+FOCUSOS_CONFIG_DIR="${FOCUSOS_CONFIG_DIR:-$FOCUSOS_HOME/.config}"
+THEME_DIR="$FOCUSOS_CONFIG_DIR/focusos/theme"
+ENGINE="$THEME_DIR/focus-palette.py"
+
+NO_RELOAD=0
+ARGS=()
+for arg in "$@"; do
+  if [[ "$arg" == "--no-reload" ]]; then
+    NO_RELOAD=1
+  else
+    ARGS+=("$arg")
+  fi
+done
+
+MODE="${ARGS[0]:-mocha}"
+WALLPAPER="${ARGS[1]:-}"
+
+if [[ ! -x "$ENGINE" && ! -f "$ENGINE" ]]; then
+  echo "focus-theme: palette engine not found at $ENGINE" >&2
+  exit 1
+fi
+
+# Backup previous colors.json before switching
+if [[ -f "$THEME_DIR/colors.json" ]]; then
+  cp -f "$THEME_DIR/colors.json" "$THEME_DIR/colors.prev.json"
+fi
+
+case "$MODE" in
+  restore-default)
+    MODE="mocha"
+    ;;
+  next)
+    cur="$(cat "$THEME_DIR/current_mode" 2>/dev/null || echo mocha)"
+    case "$cur" in
+      mocha) MODE="warm" ;;
+      warm)  MODE="cool" ;;
+      cool)  MODE="mono" ;;
+      mono)  MODE="dynamic" ;;
+      *)     MODE="mocha" ;;
+    esac
+    ;;
+  dynamic|mocha|warm|cool|mono) ;;
+  *)
+    echo "Usage: focus-theme <dynamic|mocha|warm|cool|mono|next|restore-default> [wallpaper] [--no-reload]" >&2
+    exit 2
+    ;;
+esac
+
+if [[ -n "$WALLPAPER" ]]; then
+  python3 "$ENGINE" "$MODE" "$WALLPAPER"
+else
+  python3 "$ENGINE" "$MODE"
+fi
+
+if [[ "$NO_RELOAD" -eq 1 ]]; then
+  exit 0
+fi
+
+# Live reload running desktop applications without logging out
+if [[ -n "${DISPLAY:-}" ]]; then
+  command -v xrdb >/dev/null 2>&1 && [[ -f "$FOCUSOS_HOME/.Xresources" ]] && xrdb -merge "$FOCUSOS_HOME/.Xresources" 2>/dev/null || true
+  command -v i3-msg >/dev/null 2>&1 && i3-msg reload >/dev/null 2>&1 || true
+
+  if pgrep -u "$UID" -x polybar >/dev/null 2>&1 && [[ -x "$FOCUSOS_CONFIG_DIR/polybar/launch.sh" ]]; then
+    "$FOCUSOS_CONFIG_DIR/polybar/launch.sh" >/dev/null 2>&1 || true
+  fi
+
+  if pgrep -u "$UID" -x dunst >/dev/null 2>&1; then
+    pkill -x dunst 2>/dev/null || true
+    dunst >/dev/null 2>&1 &
+  fi
+fi
+
+# Live reload Kitty terminals listening on FocusOS socket
+if command -v kitty >/dev/null 2>&1 && [[ -S /tmp/focusos-kitty ]]; then
+  kitty @ --to unix:/tmp/focusos-kitty set-colors -a -c "$FOCUSOS_CONFIG_DIR/kitty/theme.conf" 2>/dev/null || true
+fi
+
+if command -v notify-send >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+  notify-send -u low "FocusOS Theme" "Switched theme to: $MODE" 2>/dev/null || true
+fi

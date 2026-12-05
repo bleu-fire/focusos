@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# focus-daily — Obsidian-synced Daily Note & Todo List (~/FocusVault/01-Daily/YYYY-MM-DD.md)
+# Usage: focus-daily [menu|open|add <task>|count|list]
+
+set -euo pipefail
+
+FOCUSOS_HOME="${FOCUSOS_HOME:-$HOME}"
+VAULT_DIR="${FOCUSOS_VAULT_DIR:-$FOCUSOS_HOME/FocusVault}"
+DAILY_DIR="$VAULT_DIR/01-Daily"
+TEMPLATE="$VAULT_DIR/Templates/Daily-Note.md"
+TODAY="$(date +%Y-%m-%d)"
+NOTE="$DAILY_DIR/${TODAY}.md"
+
+ensure_daily_note() {
+  mkdir -p "$DAILY_DIR"
+  if [[ ! -f "$NOTE" ]]; then
+    if [[ -f "$TEMPLATE" ]]; then
+      sed "s|{{date}}|${TODAY}|g" "$TEMPLATE" > "$NOTE"
+    else
+      cat > "$NOTE" <<EOF
+---
+type: daily
+date: ${TODAY}
+tags: [daily]
+---
+
+# Daily Note — ${TODAY}
+
+## Three Important Tasks
+
+## Notes and Ideas
+- 
+EOF
+    fi
+  fi
+}
+
+is_placeholder_task() {
+  local text="$1"
+  # Ignore empty tasks or template placeholders like "1." / "2." / "3."
+  [[ -z "${text// /}" || "$text" =~ ^[0-9]+\.?[[:space:]]*$ ]]
+}
+
+add_task() {
+  local task="$1"
+  [[ -z "${task// /}" ]] && return 0
+  ensure_daily_note
+
+  python3 - "$NOTE" "$task" <<'PY'
+import re, sys
+from pathlib import Path
+
+note_path = Path(sys.argv[1])
+task = sys.argv[2].strip()
+lines = note_path.read_text(encoding="utf-8").splitlines()
+
+# Replace first empty placeholder under Three Important Tasks if present
+for i, line in enumerate(lines):
+    if re.match(r'^\s*-\s*\[ \]\s*([0-9]+\.?)?\s*$', line):
+        lines[i] = f"- [ ] {task}"
+        note_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        sys.exit(0)
+
+# Otherwise insert right after the Three Important Tasks section items
+inserted = False
+for i, line in enumerate(lines):
+    if line.strip().lower().startswith("## three important tasks") or line.strip().lower().startswith("## tasks"):
+        j = i + 1
+        while j < len(lines) and (lines[j].startswith("- ") or lines[j].strip() == ""):
+            if lines[j].startswith("## "):
+                break
+            j += 1
+        # Insert before trailing blank line
+        while j > i + 1 and lines[j - 1].strip() == "":
+            j -= 1
+        lines.insert(j, f"- [ ] {task}")
+        inserted = True
+        break
+
+if not inserted:
+    lines.extend(["", "## Three Important Tasks", f"- [ ] {task}"])
+
+note_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+  command -v notify-send >/dev/null 2>&1 && notify-send -u low "FocusVault Todo" "Added: $task" 2>/dev/null || true
+}
+
+toggle_line() {
+  local line_no="$1"
+  python3 - "$NOTE" "$line_no" <<'PY'
+import sys
+from pathlib import Path
+
+note_path = Path(sys.argv[1])
+idx = int(sys.argv[2]) - 1
+lines = note_path.read_text(encoding="utf-8").splitlines()
+if 0 <= idx < len(lines):
+    if "- [ ]" in lines[idx]:
+        lines[idx] = lines[idx].replace("- [ ]", "- [x]", 1)
+    elif "- [x]" in lines[idx] or "- [X]" in lines[idx]:
+        lines[idx] = lines[idx].replace("- [x]", "- [ ]", 1).replace("- [X]", "- [ ]", 1)
+    note_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+PY
+}
+
+count_tasks() {
+  [[ -f "$NOTE" ]] || { printf '  0\n'; return 0; }
+  python3 - "$NOTE" <<'PY'
+import re, sys
+from pathlib import Path
+
+lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+done = total = 0
+for line in lines:
+    m = re.match(r'^\s*-\s*\[([ xX])\]\s*(.*)$', line)
+    if not m:
+        continue
+    text = m.group(2).strip()
+    if not text or re.match(r'^[0-9]+\.?$', text):
+        continue
+    total += 1
+    if m.group(1).lower() == 'x':
+        done += 1
+
+if total == 0:
+    print("  0")
+else:
+    print(f"  {done}/{total}")
+PY
+}
+
+list_tasks() {
+  ensure_daily_note
+  python3 - "$NOTE" <<'PY'
+import re, sys
+from pathlib import Path
+
+for idx, line in enumerate(Path(sys.argv[1]).read_text(encoding="utf-8").splitlines(), 1):
+    m = re.match(r'^\s*-\s*\[([ xX])\]\s*(.*)$', line)
+    if not m:
+        continue
+    text = m.group(2).strip()
+    if not text or re.match(r'^[0-9]+\.?$', text):
+        continue
+    mark = "" if m.group(1).lower() == "x" else ""
+    print(f"{idx}\t{mark}  {text}")
+PY
+}
+
+rofi_menu() {
+  ensure_daily_note
+  if ! command -v rofi >/dev/null 2>&1; then
+    list_tasks
+    return 0
+  fi
+
+  while true; do
+    local items=()
+    local line_map=()
+    while IFS=$'\t' read -r lno display; do
+      [[ -z "$lno" ]] && continue
+      items+=("$display")
+      line_map+=("$lno")
+    done < <(list_tasks)
+
+    items+=("  Add new task")
+    items+=("󱓧  Open today's note (${TODAY})")
+
+    local idx
+    idx="$(printf '%s\n' "${items[@]}" | rofi -dmenu -i -format i -p "DAILY (${TODAY})" || true)"
+    [[ -z "$idx" ]] && break
+
+    local n_tasks="${#line_map[@]}"
+    if [[ "$idx" -lt "$n_tasks" ]]; then
+      toggle_line "${line_map[$idx]}"
+    elif [[ "$idx" -eq "$n_tasks" ]]; then
+      local new_task
+      new_task="$(rofi -dmenu -p "NEW TASK" < /dev/null || true)"
+      [[ -n "${new_task// /}" ]] && add_task "$new_task"
+    else
+      if command -v kitty >/dev/null 2>&1 && command -v nvim >/dev/null 2>&1; then
+        nohup kitty -e nvim "$NOTE" >/dev/null 2>&1 &
+      fi
+      break
+    fi
+  done
+}
+
+action="${1:-menu}"
+case "$action" in
+  menu)
+    rofi_menu
+    ;;
+  open)
+    ensure_daily_note
+    exec "${EDITOR:-nvim}" "$NOTE"
+    ;;
+  add)
+    shift
+    add_task "$*"
+    ;;
+  count)
+    count_tasks
+    ;;
+  list)
+    list_tasks
+    ;;
+  *)
+    echo "Usage: focus-daily [menu|open|add <task>|count|list]" >&2
+    exit 2
+    ;;
+esac

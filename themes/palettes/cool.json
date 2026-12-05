@@ -1,0 +1,15 @@
+{
+  "name": "cool",
+  "mode": "dark",
+  "bg": "#1A1D2B",
+  "surface": "#282D42",
+  "overlay": "#3C4361",
+  "fg": "#D8E2F7",
+  "subtext": "#9BA8C7",
+  "accent": "#89B4FA",
+  "lavender": "#CBA6F7",
+  "yellow": "#B4BEFE",
+  "green": "#94E2D5",
+  "red": "#F38BA8",
+  "blue": "#89B4FA"
+}

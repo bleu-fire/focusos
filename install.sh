@@ -1,0 +1,292 @@
+#!/usr/bin/env bash
+# FocusOS — Universal Linux Workstation Installer
+# Supports: Debian 13 (Trixie), Ubuntu, Mint, Pop!_OS, Arch, Manjaro, EndeavourOS, Fedora
+
+set -Eeuo pipefail
+
+FOCUSOS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export FOCUSOS_ROOT
+
+# shellcheck source=lib/common.sh
+source "$FOCUSOS_ROOT/lib/common.sh"
+# shellcheck source=lib/distro.sh
+source "$FOCUSOS_ROOT/lib/distro.sh"
+# shellcheck source=lib/pkg.sh
+source "$FOCUSOS_ROOT/lib/pkg.sh"
+
+trap 'log_error "Installer aborted unexpectedly at line $LINENO (exit=$?). See log: $FOCUSOS_LOG_FILE"' ERR
+
+# Module toggles
+MOD_CHECK=0
+MOD_CORE=0
+MOD_DESKTOP=0
+MOD_TERMINAL=0
+MOD_AUDIO=0
+MOD_DEVELOPMENT=0
+MOD_PRODUCTIVITY=0
+MOD_CREATIVE=0
+MOD_THEME=0
+MOD_INTERACTIVE=0
+MOD_UNINSTALL=0
+PACKAGES_ONLY=0
+CONFIG_ONLY=0
+
+usage() {
+  cat <<'EOF'
+FocusOS — Universal Linux Workstation Installer
+
+Usage: ./install.sh [MODULES...] [OPTIONS...]
+
+Modules:
+  --check           Inspect system, check dependencies, disk space, and internet
+  --core            Core CLI utilities, Roboto & JetBrains Mono fonts, icons, fontconfig
+  --desktop         i3, Polybar (+ i3status fallback), Rofi, Dunst, Picom, feh, xss-lock
+  --terminal        Kitty, Bash prompt/aliases, tmux, fzf, rg, fd, zoxide, btop, Yazi, Caja
+  --audio           MPD user service + rmpc music player (PipeWire/PulseAudio)
+  --development     Kickstart.nvim + C/C++/Python/JS/TS/Node.js toolchains
+  --productivity    Obsidian + FocusVault, Flameshot, focus-timer (Pomodoro), PDF reader
+  --creative        Kdenlive (proxy/hw-accel), Glaxnimate, Audacity
+  --theme           Dynamic wallpaper & global color engine (focus-theme, focus-wallpaper)
+  --packages        Run package installation only across selected modules (or --all if none)
+  --all             Run all FocusOS modules
+
+Options:
+  --dry-run         Preview every action without modifying the system
+  --no-backup       Skip backing up existing configs (not recommended)
+  --interactive     Interactively select which modules to install
+  --uninstall       Restore the latest backup and remove FocusOS helper symlinks
+  --packages-only   Only install system packages (skip user configuration)
+  --config-only     Only deploy user configurations (skip system packages)
+  --allow-flatpak   Approve Flatpak fallback for apps missing from native repos
+  --allow-aur       Approve AUR package installs on Arch-based distros (never auto-installs helper)
+  -y, --yes         Skip confirmation prompts
+  -h, --help        Show this help message
+EOF
+}
+
+parse_args() {
+  if [[ $# -eq 0 ]]; then
+    MOD_INTERACTIVE=1
+    return 0
+  fi
+
+  local any_module=0
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --check)          MOD_CHECK=1; any_module=1 ;;
+      --core)           MOD_CORE=1; any_module=1 ;;
+      --desktop)        MOD_DESKTOP=1; any_module=1 ;;
+      --terminal)       MOD_TERMINAL=1; any_module=1 ;;
+      --audio)          MOD_AUDIO=1; any_module=1 ;;
+      --development)    MOD_DEVELOPMENT=1; any_module=1 ;;
+      --productivity)   MOD_PRODUCTIVITY=1; any_module=1 ;;
+      --creative)       MOD_CREATIVE=1; any_module=1 ;;
+      --theme)          MOD_THEME=1; any_module=1 ;;
+      --packages)       PACKAGES_ONLY=1 ;;
+      --all)
+        MOD_CORE=1; MOD_DESKTOP=1; MOD_TERMINAL=1; MOD_AUDIO=1
+        MOD_DEVELOPMENT=1; MOD_PRODUCTIVITY=1; MOD_CREATIVE=1; MOD_THEME=1
+        any_module=1
+        ;;
+      --dry-run)        DRY_RUN=1 ;;
+      --no-backup)      NO_BACKUP=1 ;;
+      --interactive)    MOD_INTERACTIVE=1 ;;
+      --uninstall)      MOD_UNINSTALL=1 ;;
+      --packages-only)  PACKAGES_ONLY=1 ;;
+      --config-only)    CONFIG_ONLY=1 ;;
+      --allow-flatpak)  ALLOW_FLATPAK=1 ;;
+      --allow-aur)      ALLOW_AUR=1 ;;
+      -y|--yes)         ASSUME_YES=1 ;;
+      -h|--help)        usage; exit 0 ;;
+      *)                die "Unknown argument: $1 (use --help for usage)" ;;
+    esac
+    shift
+  done
+
+  if [[ "$PACKAGES_ONLY" -eq 1 && "$any_module" -eq 0 ]]; then
+    MOD_CORE=1; MOD_DESKTOP=1; MOD_TERMINAL=1; MOD_AUDIO=1
+    MOD_DEVELOPMENT=1; MOD_PRODUCTIVITY=1; MOD_CREATIVE=1; MOD_THEME=1
+  fi
+}
+
+run_interactive_menu() {
+  printf '\n%bSelect FocusOS modules to install:%b\n' "${C_BOLD}${C_YELLOW}" "$C_RESET"
+  confirm "  1. Core (utilities, Roboto & JetBrains Mono fonts, icons)" && MOD_CORE=1
+  confirm "  2. Desktop (i3, Polybar, Rofi, Dunst, Picom, feh, xss-lock)" && MOD_DESKTOP=1
+  confirm "  3. Terminal & Files (Kitty, Bash, tmux, fzf, rg, fd, zoxide, btop, Yazi, Caja)" && MOD_TERMINAL=1
+  confirm "  4. Audio & Music (MPD user service, rmpc)" && MOD_AUDIO=1
+  confirm "  5. Development (Kickstart.nvim, C/C++/Python/JS/TS toolchains)" && MOD_DEVELOPMENT=1
+  confirm "  6. Productivity (Obsidian + FocusVault, Flameshot, focus-timer, PDF reader)" && MOD_PRODUCTIVITY=1
+  confirm "  7. Creative (Kdenlive, Glaxnimate, Audacity)" && MOD_CREATIVE=1
+  confirm "  8. Theme Engine (focus-theme, focus-wallpaper)" && MOD_THEME=1
+  if confirm "  Run in --dry-run mode first?"; then
+    DRY_RUN=1
+  fi
+}
+
+run_system_check() {
+  log_section "System Readiness Check"
+  print_system_summary
+
+  local disk_mb
+  disk_mb="$(available_disk_mb "$FOCUSOS_HOME")"
+  if [[ -n "$disk_mb" && "$disk_mb" -lt 2048 ]]; then
+    log_warn "Low disk space on $FOCUSOS_HOME (${disk_mb} MiB available; >= 2048 MiB recommended)."
+  else
+    log_ok "Disk space check passed (${disk_mb:-unknown} MiB available)."
+  fi
+
+  if check_internet; then
+    log_ok "Internet connectivity check passed."
+  else
+    log_warn "No internet connectivity detected (offline config-only mode still works)."
+  fi
+
+  if [[ "$DISTRO_FAMILY" == "unsupported" ]]; then
+    log_warn "Distribution '$DISTRO_ID' is not natively mapped. Use --config-only or install dependencies manually."
+  else
+    log_ok "Distribution family '$DISTRO_FAMILY' supported via '$PKG_MANAGER'."
+  fi
+
+  log_info "Checking installed tools:"
+  local tool
+  for tool in Xorg startx i3 polybar rofi dunst picom kitty tmux fzf rg fd zoxide btop yazi caja mpd rmpc nvim obsidian flameshot kdenlive glaxnimate audacity feh brightnessctl playerctl acpi nmcli bluetoothctl git python3 node gcc; do
+    if command -v "$tool" >/dev/null 2>&1; then
+      printf '  %b[✓]%b %-14s %s\n' "$C_GREEN" "$C_RESET" "$tool" "$(command -v "$tool")"
+    else
+      printf '  %b[ ]%b %-14s missing\n' "$C_DIM" "$C_RESET" "$tool"
+    fi
+  done
+}
+
+run_uninstall() {
+  log_section "FocusOS Uninstall & Rollback"
+  log_info "This restores your most recent backed-up configs and removes FocusOS scripts from $FOCUSOS_LOCAL_BIN."
+  log_info "Personal files, Music, FocusVault, and installed system packages are NEVER deleted."
+
+  if ! confirm "Proceed with FocusOS config rollback?"; then
+    log_info "Uninstall cancelled."
+    return 0
+  fi
+
+  rollback_backup || true
+
+  local bin
+  for bin in focus-theme focus-wallpaper focus-timer focus-sysinfo focus-record focus-daily; do
+    if [[ -e "$FOCUSOS_LOCAL_BIN/$bin" || -L "$FOCUSOS_LOCAL_BIN/$bin" ]]; then
+      run_cmd rm -f "$FOCUSOS_LOCAL_BIN/$bin"
+      log_ok "Removed $FOCUSOS_LOCAL_BIN/$bin"
+    fi
+  done
+}
+
+print_installation_summary() {
+  printf '\n%b=== Planned FocusOS Actions ===%b\n' "${C_BOLD}${C_YELLOW}" "$C_RESET"
+  printf '  Mode            : %s (packages=%s, configs=%s)\n' \
+    "$([[ "$DRY_RUN" -eq 1 ]] && echo "DRY-RUN" || echo "APPLY")" \
+    "$([[ "$CONFIG_ONLY" -eq 1 ]] && echo "skip" || echo "install")" \
+    "$([[ "$PACKAGES_ONLY" -eq 1 ]] && echo "skip" || echo "deploy")"
+  printf '  Backup          : %s\n' "$([[ "$NO_BACKUP" -eq 1 ]] && echo "DISABLED" || echo "$FOCUSOS_BACKUP_DIR")"
+  printf '  Selected Modules:'
+  [[ "$MOD_CORE" -eq 1 ]] && printf ' core'
+  [[ "$MOD_DESKTOP" -eq 1 ]] && printf ' desktop'
+  [[ "$MOD_TERMINAL" -eq 1 ]] && printf ' terminal'
+  [[ "$MOD_AUDIO" -eq 1 ]] && printf ' audio'
+  [[ "$MOD_DEVELOPMENT" -eq 1 ]] && printf ' development'
+  [[ "$MOD_PRODUCTIVITY" -eq 1 ]] && printf ' productivity'
+  [[ "$MOD_CREATIVE" -eq 1 ]] && printf ' creative'
+  [[ "$MOD_THEME" -eq 1 ]] && printf ' theme'
+  printf '\n'
+}
+
+generate_report() {
+  local report_file="$FOCUSOS_LOG_DIR/report-${FOCUSOS_TIMESTAMP}.txt"
+  {
+    printf 'FocusOS Installation Report (%s)\n' "$FOCUSOS_TIMESTAMP"
+    printf '========================================\n'
+    printf 'Distribution : %s (%s / %s)\n' "$DISTRO_NAME" "$DISTRO_FAMILY" "$PKG_MANAGER"
+    printf 'Dry-run      : %s\n' "$DRY_RUN"
+    printf 'Log file     : %s\n' "$FOCUSOS_LOG_FILE"
+    printf 'Backup dir   : %s\n\n' "$FOCUSOS_BACKUP_DIR"
+
+    printf 'Installed packages (%d):\n' "${#REPORT_INSTALLED[@]}"
+    for item in "${REPORT_INSTALLED[@]}"; do printf '  + %s\n' "$item"; done
+
+    printf '\nConfigured items (%d):\n' "${#REPORT_CONFIGURED[@]}"
+    for item in "${REPORT_CONFIGURED[@]}"; do printf '  * %s\n' "$item"; done
+
+    printf '\nBacked up items (%d):\n' "${#REPORT_BACKED_UP[@]}"
+    for item in "${REPORT_BACKED_UP[@]}"; do printf '  ~ %s\n' "$item"; done
+
+    printf '\nSkipped items (%d):\n' "${#REPORT_SKIPPED[@]}"
+    for item in "${REPORT_SKIPPED[@]}"; do printf '  - %s\n' "$item"; done
+
+    printf '\nFailed items (%d):\n' "${#REPORT_FAILED[@]}"
+    for item in "${REPORT_FAILED[@]}"; do printf '  ! %s\n' "$item"; done
+
+    printf '\nRollback:\n  ./install.sh --uninstall\n'
+    printf 'Return to MATE / previous desktop:\n  Log out of i3 and choose your previous session in the display manager.\n'
+  } > "$report_file"
+
+  log_section "Installation Report"
+  printf '  Installed  : %d\n' "${#REPORT_INSTALLED[@]}"
+  printf '  Configured : %d\n' "${#REPORT_CONFIGURED[@]}"
+  printf '  Backed up  : %d\n' "${#REPORT_BACKED_UP[@]}"
+  printf '  Skipped    : %d\n' "${#REPORT_SKIPPED[@]}"
+  printf '  Failed     : %d\n' "${#REPORT_FAILED[@]}"
+  printf '  Full report: %s\n' "$report_file"
+  printf '  Rollback   : ./install.sh --uninstall\n'
+}
+
+main() {
+  check_not_root
+  init_logging
+  parse_args "$@"
+  detect_system
+  load_package_map || true
+
+  if [[ "$MOD_UNINSTALL" -eq 1 ]]; then
+    run_uninstall
+    exit 0
+  fi
+
+  if [[ "$MOD_CHECK" -eq 1 ]]; then
+    run_system_check
+    exit 0
+  fi
+
+  print_system_summary
+
+  if [[ "$MOD_INTERACTIVE" -eq 1 ]]; then
+    run_interactive_menu
+  fi
+
+  if [[ "$MOD_CORE" -eq 0 && "$MOD_DESKTOP" -eq 0 && "$MOD_TERMINAL" -eq 0 && \
+        "$MOD_AUDIO" -eq 0 && "$MOD_DEVELOPMENT" -eq 0 && "$MOD_PRODUCTIVITY" -eq 0 && \
+        "$MOD_CREATIVE" -eq 0 && "$MOD_THEME" -eq 0 ]]; then
+    log_warn "No modules selected. Use --help to see available options."
+    exit 0
+  fi
+
+  print_installation_summary
+
+  if ! confirm "Proceed with FocusOS installation?"; then
+    log_info "Installation cancelled by user."
+    exit 0
+  fi
+
+  export PACKAGES_ONLY CONFIG_ONLY
+
+  [[ "$MOD_CORE" -eq 1 ]]         && source "$FOCUSOS_ROOT/setup/core.sh"         && setup_core
+  [[ "$MOD_DESKTOP" -eq 1 ]]      && source "$FOCUSOS_ROOT/setup/desktop.sh"      && setup_desktop
+  [[ "$MOD_TERMINAL" -eq 1 ]]     && source "$FOCUSOS_ROOT/setup/terminal.sh"     && setup_terminal
+  [[ "$MOD_AUDIO" -eq 1 ]]        && source "$FOCUSOS_ROOT/setup/audio.sh"        && setup_audio
+  [[ "$MOD_DEVELOPMENT" -eq 1 ]]  && source "$FOCUSOS_ROOT/setup/development.sh"  && setup_development
+  [[ "$MOD_PRODUCTIVITY" -eq 1 ]] && source "$FOCUSOS_ROOT/setup/productivity.sh" && setup_productivity
+  [[ "$MOD_CREATIVE" -eq 1 ]]     && source "$FOCUSOS_ROOT/setup/creative.sh"     && setup_creative
+  [[ "$MOD_THEME" -eq 1 ]]        && source "$FOCUSOS_ROOT/setup/theme.sh"        && setup_theme
+
+  generate_report
+}
+
+main "$@"

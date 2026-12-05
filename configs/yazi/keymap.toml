@@ -1,0 +1,10 @@
+# FocusOS Yazi Keymap (Vim navigation + Git/Caja/Shell shortcuts)
+
+[mgr]
+prepend_keymap = [
+  { on = [ "g", "v" ], run = "cd ~/FocusVault", desc = "Go to FocusVault" },
+  { on = [ "g", "w" ], run = "cd ~/Pictures/Wallpapers", desc = "Go to Wallpapers" },
+  { on = [ "g", "m" ], run = "cd ~/Music", desc = "Go to Music" },
+  { on = [ "O" ],      run = 'shell "caja . >/dev/null 2>&1 &"', desc = "Open directory in Caja" },
+  { on = [ "G", "s" ], run = 'shell --block "git status; read -n 1"', desc = "Git status" }
+]

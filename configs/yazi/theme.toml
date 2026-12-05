@@ -1,0 +1,24 @@
+# FocusOS Yazi Theme (Default: Catppuccin Mocha + Warm Yellow)
+# Managed by focus-theme
+
+[mgr]
+cwd = { fg = "#F9E2AF", bold = true }
+hovered = { fg = "#1E1E2E", bg = "#F9E2AF", bold = true }
+preview_hovered = { underline = true }
+find_keyword = { fg = "#F9E2AF", italic = true }
+find_position = { fg = "#CBA6F7", bg = "reset", italic = true }
+marker_copied = { fg = "#A6E3A1", bg = "#A6E3A1" }
+marker_cut = { fg = "#F38BA8", bg = "#F38BA8" }
+marker_selected = { fg = "#F9E2AF", bg = "#F9E2AF" }
+border_symbol = "│"
+border_style = { fg = "#45475A" }
+
+[status]
+separator_open = ""
+separator_close = ""
+mode_normal = { fg = "#1E1E2E", bg = "#F9E2AF", bold = true }
+mode_select = { fg = "#1E1E2E", bg = "#A6E3A1", bold = true }
+mode_unset = { fg = "#1E1E2E", bg = "#F38BA8", bold = true }
+progress_label = { fg = "#CDD6F4", bold = true }
+progress_normal = { fg = "#F9E2AF", bg = "#313244" }
+progress_error = { fg = "#F38BA8", bg = "#313244" }

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# focus-timer — Lightweight Pomodoro & custom focus timer (zero background daemon)
+# Usage: focus-timer [work|short|long|custom <minutes> [label]]
+
+set -Eeuo pipefail
+
+mode="${1:-work}"
+minutes=25
+label="Focus Session"
+
+case "$mode" in
+  work|focus|25)   minutes=25; label="Focus Session (25m)" ;;
+  short|break|5)   minutes=5;  label="Short Break (5m)" ;;
+  long|15)         minutes=15; label="Long Break (15m)" ;;
+  custom)
+    minutes="${2:-}"
+    label="${3:-Custom Timer (${minutes}m)}"
+    if [[ ! "$minutes" =~ ^[0-9]+$ || "$minutes" -le 0 ]]; then
+      echo "Usage: focus-timer custom <positive-minutes> [label]" >&2
+      exit 2
+    fi
+    ;;
+  -h|--help)
+    cat <<'EOF'
+focus-timer — Lightweight Pomodoro Timer
+  focus-timer work              25-minute focus session
+  focus-timer short             5-minute short break
+  focus-timer long              15-minute long break
+  focus-timer custom <min>      Custom timer in minutes
+EOF
+    exit 0
+    ;;
+  *)
+    echo "Unknown mode '$mode'. Use: work | short | long | custom <minutes>" >&2
+    exit 2
+    ;;
+esac
+
+total_seconds=$(( minutes * 60 ))
+echo "Starting: $label"
+command -v notify-send >/dev/null 2>&1 && notify-send -u low "FocusOS Timer" "Started: $label" 2>/dev/null || true
+
+remaining="$total_seconds"
+while [[ "$remaining" -gt 0 ]]; do
+  printf '\r  [%02d:%02d] %s   ' $(( remaining / 60 )) $(( remaining % 60 )) "$label"
+  sleep 1
+  remaining=$(( remaining - 1 ))
+done
+
+printf '\r  [00:00] Done: %s   \n' "$label"
+printf '\a'
+command -v notify-send >/dev/null 2>&1 && notify-send -u normal "FocusOS Timer" "Completed: $label" 2>/dev/null || true

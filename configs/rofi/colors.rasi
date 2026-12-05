@@ -1,0 +1,12 @@
+/* FocusOS Rofi Colors (Default: Catppuccin Mocha + Warm Yellow) */
+/* Managed by focus-theme */
+
+* {
+  bg:      #1E1E2E;
+  surface: #313244;
+  overlay: #45475A;
+  fg:      #CDD6F4;
+  subtext: #A6ADC8;
+  accent:  #F9E2AF;
+  urgent:  #F38BA8;
+}

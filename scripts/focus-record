@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# focus-record — Lightweight X11 screen recorder toggle (ffmpeg)
+# Usage: focus-record [--audio]
+
+set -euo pipefail
+
+PID_FILE="/tmp/focusos-record-${USER:-user}.pid"
+OUT_FILE_META="/tmp/focusos-record-${USER:-user}.file"
+OUT_DIR="$HOME/Videos/Recordings"
+
+notify() {
+  local title="$1" body="$2"
+  command -v notify-send >/dev/null 2>&1 && notify-send "$title" "$body" 2>/dev/null || true
+}
+
+# Stop active recording if running
+if [[ -f "$PID_FILE" ]]; then
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  out_file="$(cat "$OUT_FILE_META" 2>/dev/null || true)"
+  rm -f "$PID_FILE" "$OUT_FILE_META"
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    kill -INT "$pid" 2>/dev/null || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    notify "FocusOS Recorder" "Saved: ${out_file:-$OUT_DIR}"
+    exit 0
+  fi
+fi
+
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  notify "FocusOS Recorder" "ffmpeg is not installed."
+  exit 1
+fi
+
+mkdir -p "$OUT_DIR"
+timestamp="$(date +%Y%m%d-%H%M%S)"
+out_file="$OUT_DIR/recording-${timestamp}.mp4"
+
+# Detect current X11 screen resolution
+res=""
+if command -v xrandr >/dev/null 2>&1; then
+  res="$(xrandr 2>/dev/null | awk '/current/ {for(i=1;i<=NF;i++) if($i=="current") {gsub(",","",$(i+3)); print $(i+1)"x"$(i+3); exit}}')"
+fi
+if [[ -z "$res" ]] && command -v xdpyinfo >/dev/null 2>&1; then
+  res="$(xdpyinfo 2>/dev/null | awk '/dimensions:/ {print $2; exit}')"
+fi
+res="${res:-1920x1080}"
+
+audio_args=()
+if [[ "${1:-}" == "--audio" ]] && command -v pactl >/dev/null 2>&1; then
+  sink="$(pactl get-default-sink 2>/dev/null || true)"
+  if [[ -n "$sink" ]]; then
+    audio_args=(-f pulse -i "${sink}.monitor" -c:a aac -b:a 128k)
+  fi
+fi
+
+nohup ffmpeg -hide_banner -loglevel error -y \
+  -f x11grab -framerate 30 -video_size "$res" -i "${DISPLAY:-:0.0}" \
+  "${audio_args[@]}" \
+  -c:v libx264 -preset ultrafast -pix_fmt yuv420p \
+  "$out_file" >/dev/null 2>&1 &
+
+rec_pid=$!
+printf '%s\n' "$rec_pid" > "$PID_FILE"
+printf '%s\n' "$out_file" > "$OUT_FILE_META"
+notify "FocusOS Recorder" "Recording started (${res}). Press Super+Print to stop."

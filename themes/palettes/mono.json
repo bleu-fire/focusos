@@ -1,0 +1,15 @@
+{
+  "name": "mono",
+  "mode": "dark",
+  "bg": "#18181B",
+  "surface": "#27272A",
+  "overlay": "#3F3F46",
+  "fg": "#E4E4E7",
+  "subtext": "#A1A1AA",
+  "accent": "#F9E2AF",
+  "lavender": "#D4D4D8",
+  "yellow": "#F9E2AF",
+  "green": "#A1A1AA",
+  "red": "#F38BA8",
+  "blue": "#D4D4D8"
+}

@@ -1,0 +1,45 @@
+// FocusOS rmpc Configuration
+#![enable(implicit_some)]
+#![enable(unwrap_newtypes)]
+#![enable(unwrap_variant_newtypes)]
+(
+    address: "127.0.0.1:6600",
+    theme: "focusos",
+    cache_dir: None,
+    lyrics_dir: None,
+    volume_step: 5,
+    scrolloff: 4,
+    wrap_navigation: true,
+    enable_mouse: true,
+    status_update_interval_ms: 1000,
+    select_current_song_on_change: false,
+    keybinds: (
+        global: {
+            "q": Quit,
+            "p": TogglePause,
+            ">": NextTrack,
+            "<": PreviousTrack,
+            "+": VolumeUp,
+            "-": VolumeDown,
+            "1": SwitchToTab("Queue"),
+            "2": SwitchToTab("Directories"),
+            "3": SwitchToTab("Artists"),
+            "4": SwitchToTab("Albums"),
+            "5": SwitchToTab("Playlists"),
+            "6": SwitchToTab("Search"),
+        },
+        navigation: {
+            "k": Up,
+            "j": Down,
+            "h": Left,
+            "l": Right,
+            "<CR>": Confirm,
+            "/": EnterSearch,
+        },
+        queue: {
+            "d": Delete,
+            "D": DeleteAll,
+            "<CR>": Play,
+        },
+    ),
+)

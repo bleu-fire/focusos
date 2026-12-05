@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# focus-wallpaper — Wallpaper selector & cycler with static (feh) + animated (mpv/xwinwrap) support
+# Usage: focus-wallpaper <select|next|previous|set <path>|stop>
+
+set -Eeuo pipefail
+
+FOCUSOS_HOME="${FOCUSOS_HOME:-$HOME}"
+FOCUSOS_CONFIG_DIR="${FOCUSOS_CONFIG_DIR:-$FOCUSOS_HOME/.config}"
+WALLPAPER_DIR="${FOCUSOS_WALLPAPER_DIR:-$FOCUSOS_HOME/Pictures/Wallpapers}"
+THEME_DIR="$FOCUSOS_CONFIG_DIR/focusos/theme"
+STATE_FILE="$THEME_DIR/current_wallpaper"
+ANIM_PID_FILE="/tmp/focusos-wall-${USER:-user}.pid"
+
+mkdir -p "$WALLPAPER_DIR" "$THEME_DIR"
+
+list_wallpapers() {
+  find "$WALLPAPER_DIR" -maxdepth 2 -type f \
+    \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' -o -iname '*.ppm' \
+       -o -iname '*.gif' -o -iname '*.mp4' -o -iname '*.webm' -o -iname '*.mkv' \) \
+    | sort
+}
+
+stop_animated() {
+  if [[ -f "$ANIM_PID_FILE" ]]; then
+    local pid
+    pid="$(cat "$ANIM_PID_FILE" 2>/dev/null || true)"
+    rm -f "$ANIM_PID_FILE"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+      kill "$pid" 2>/dev/null || true
+    fi
+  fi
+}
+
+is_animated() {
+  local lower="${1,,}"
+  [[ "$lower" == *.gif || "$lower" == *.mp4 || "$lower" == *.webm || "$lower" == *.mkv ]]
+}
+
+apply_wallpaper() {
+  local wp="$1"
+  if [[ ! -f "$wp" ]]; then
+    echo "focus-wallpaper: file not found: $wp" >&2
+    exit 1
+  fi
+
+  printf '%s\n' "$wp" > "$STATE_FILE"
+  stop_animated
+
+  # Set wallpaper according to active display server & media type
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    if command -v swww >/dev/null 2>&1; then
+      swww img "$wp" --transition-type simple 2>/dev/null || true
+    elif command -v swaybg >/dev/null 2>&1; then
+      pkill -x swaybg 2>/dev/null || true
+      swaybg -i "$wp" -m fill >/dev/null 2>&1 &
+    fi
+  elif [[ -n "${DISPLAY:-}" ]]; then
+    if is_animated "$wp" && command -v mpv >/dev/null 2>&1; then
+      if command -v xwinwrap >/dev/null 2>&1; then
+        nohup xwinwrap -fs -fdt -ni -b -nf -un -o 1.0 -- \
+          mpv -wid WID --loop --no-audio --no-osd-bar --panscan=1.0 "$wp" >/dev/null 2>&1 &
+        printf '%s\n' "$!" > "$ANIM_PID_FILE"
+      elif command -v xwininfo >/dev/null 2>&1; then
+        local root_wid
+        root_wid="$(xwininfo -root 2>/dev/null | awk '/Window id:/ {print $4; exit}')"
+        if [[ -n "$root_wid" ]]; then
+          nohup mpv --wid="$root_wid" --loop --no-audio --no-osd-bar --panscan=1.0 "$wp" >/dev/null 2>&1 &
+          printf '%s\n' "$!" > "$ANIM_PID_FILE"
+        fi
+      fi
+    elif command -v feh >/dev/null 2>&1; then
+      feh --bg-fill "$wp"
+    fi
+  fi
+
+  # Re-extract dynamic palette only for static images when dynamic mode is active
+  local mode
+  mode="$(cat "$THEME_DIR/current_mode" 2>/dev/null || echo mocha)"
+  if ! is_animated "$wp" && [[ "$mode" == "dynamic" ]] && command -v focus-theme >/dev/null 2>&1; then
+    focus-theme dynamic "$wp"
+  fi
+  echo "Wallpaper set: $wp"
+}
+
+if [[ "${1:-}" == "stop" ]]; then
+  stop_animated
+  echo "Animated wallpaper stopped."
+  exit 0
+fi
+
+mapfile -t WALLS < <(list_wallpapers)
+if [[ "${#WALLS[@]}" -eq 0 && "${1:-}" != "set" ]]; then
+  echo "No wallpapers found in $WALLPAPER_DIR" >&2
+  exit 1
+fi
+
+current="$(cat "$STATE_FILE" 2>/dev/null || echo "")"
+action="${1:-select}"
+
+case "$action" in
+  set)
+    [[ $# -ge 2 ]] || { echo "Usage: focus-wallpaper set <path>" >&2; exit 2; }
+    apply_wallpaper "$2"
+    ;;
+  select)
+    if command -v rofi >/dev/null 2>&1 && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+      choice="$(
+        for wp in "${WALLS[@]}"; do
+          rel="${wp#"$WALLPAPER_DIR"/}"
+          if is_animated "$wp"; then
+            printf '%s\n' "$rel"
+          else
+            printf '%s\0icon\x1f%s\n' "$rel" "$wp"
+          fi
+        done | rofi -dmenu -show-icons -p "WALLPAPER"
+      )"
+      [[ -n "$choice" ]] && apply_wallpaper "$WALLPAPER_DIR/$choice"
+    else
+      echo "Available wallpapers in $WALLPAPER_DIR:"
+      printf '  %s\n' "${WALLS[@]}"
+    fi
+    ;;
+  next|previous)
+    idx=-1
+    for i in "${!WALLS[@]}"; do
+      if [[ "${WALLS[$i]}" == "$current" ]]; then
+        idx="$i"
+        break
+      fi
+    done
+    count="${#WALLS[@]}"
+    if [[ "$action" == "next" ]]; then
+      next_idx=$(( (idx + 1) % count ))
+    else
+      next_idx=$(( (idx - 1 + count) % count ))
+    fi
+    apply_wallpaper "${WALLS[$next_idx]}"
+    ;;
+  *)
+    echo "Usage: focus-wallpaper <select|next|previous|set <path>|stop>" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,36 @@
+// FocusOS rmpc Theme (Default: Catppuccin Mocha + Warm Yellow)
+// Managed by focus-theme
+#![enable(implicit_some)]
+#![enable(unwrap_newtypes)]
+#![enable(unwrap_variant_newtypes)]
+(
+    default_album_art_path: None,
+    show_song_table_header: true,
+    draw_borders: true,
+    background_color: "#1E1E2E",
+    text_color: "#CDD6F4",
+    header_background_color: "#313244",
+    modal_background_color: "#1E1E2E",
+    borders_style: (fg: "#45475A"),
+    highlighted_border_style: (fg: "#F9E2AF"),
+    symbols: (song: "♪", dir: "▸", marker: "*"),
+    progress_bar: (
+        symbols: ["━", "●", "─"],
+        track_style: (fg: "#45475A"),
+        elapsed_style: (fg: "#F9E2AF"),
+        thumb_style: (fg: "#F9E2AF"),
+    ),
+    scrollbar: (
+        symbols: ["│", "█", "▲", "▼"],
+        track_style: (fg: "#313244"),
+        ends_style: (fg: "#45475A"),
+        thumb_style: (fg: "#CBA6F7"),
+    ),
+    tab_bar: (
+        enabled: true,
+        active_style: (fg: "#1E1E2E", bg: "#F9E2AF", modifiers: "Bold"),
+        inactive_style: (fg: "#A6ADC8"),
+    ),
+    highlighted_item_style: (fg: "#F9E2AF", modifiers: "Bold"),
+    current_item_style: (fg: "#1E1E2E", bg: "#CBA6F7", modifiers: "Bold"),
+)
