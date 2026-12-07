@@ -53,14 +53,14 @@ for_window [class="^(?i)(pavucontrol|blueman-manager|nm-connection-editor)$"] fl
 
 # --- Core Launchers & Shortcuts ---
 bindsym $mod+Return exec --no-startup-id kitty
-bindsym $mod+d exec --no-startup-id rofi -show drun
+bindsym $mod+d exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec rofi -show drun'
 bindsym $mod+Shift+d exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-daily menu'
 bindsym $mod+Tab exec --no-startup-id rofi -show window
 bindsym $mod+e exec --no-startup-id kitty -e sh -c 'PATH="$HOME/.local/bin:$PATH" exec yazi'
-bindsym $mod+Shift+e exec --no-startup-id caja
-bindsym $mod+n exec --no-startup-id kitty -e nvim
+bindsym $mod+Shift+e exec --no-startup-id caja --no-desktop
+bindsym $mod+n exec --no-startup-id kitty -e sh -c 'PATH="$HOME/.local/bin:$PATH" exec nvim'
 bindsym $mod+m exec --no-startup-id kitty -e sh -c 'PATH="$HOME/.local/bin:$PATH" exec rmpc'
-bindsym $mod+o workspace $ws4; exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH"; command -v obsidian >/dev/null 2>&1 && exec obsidian || exec flatpak run md.obsidian.Obsidian'
+bindsym $mod+o workspace $ws4; exec --no-startup-id sh -c 'export PATH="$HOME/.local/bin:$PATH" && command -v obsidian >/dev/null 2>&1 && exec obsidian || exec flatpak run md.obsidian.Obsidian'
 bindsym $mod+q kill
 
 # Wallpaper & Theme Switcher
@@ -84,6 +84,10 @@ bindsym $mod+Shift+h move left
 bindsym $mod+Shift+j move down
 bindsym $mod+Shift+k move up
 bindsym $mod+Shift+l move right
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
 
 # Layout controls
 bindsym $mod+b split h
@@ -101,6 +105,10 @@ mode "resize" {
   bindsym j resize grow height 40 px or 5 ppt
   bindsym k resize shrink height 40 px or 5 ppt
   bindsym l resize grow width 40 px or 5 ppt
+  bindsym Left resize shrink width 40 px or 5 ppt
+  bindsym Down resize grow height 40 px or 5 ppt
+  bindsym Up resize shrink height 40 px or 5 ppt
+  bindsym Right resize grow width 40 px or 5 ppt
   bindsym Return mode "default"
   bindsym Escape mode "default"
   bindsym $mod+r mode "default"
@@ -120,23 +128,25 @@ bindsym XF86AudioRaiseVolume exec --no-startup-id sh -c 'command -v wpctl >/dev/
 bindsym XF86AudioLowerVolume exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- || pactl set-sink-volume @DEFAULT_SINK@ -5%'
 bindsym XF86AudioMute exec --no-startup-id sh -c 'command -v wpctl >/dev/null && wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle || pactl set-sink-mute @DEFAULT_SINK@ toggle'
 bindsym XF86AudioMicMute exec --no-startup-id sh -c 'PATH="$HOME/.local/bin:$PATH" exec focus-audio mic-mute'
-bindsym XF86AudioPlay exec --no-startup-id sh -c 'command -v mpc >/dev/null && mpc toggle || playerctl play-pause'
-bindsym XF86AudioNext exec --no-startup-id sh -c 'command -v mpc >/dev/null && mpc next || playerctl next'
-bindsym XF86AudioPrev exec --no-startup-id sh -c 'command -v mpc >/dev/null && mpc prev || playerctl previous'
+bindsym XF86AudioPlay exec --no-startup-id sh -c 'command -v mpc >/dev/null 2>&1 && mpc status 2>/dev/null | grep -qE "\[(playing|paused)\]" && exec mpc toggle || exec playerctl play-pause'
+bindsym XF86AudioNext exec --no-startup-id sh -c 'command -v mpc >/dev/null 2>&1 && mpc status 2>/dev/null | grep -qE "\[(playing|paused)\]" && exec mpc next || exec playerctl next'
+bindsym XF86AudioPrev exec --no-startup-id sh -c 'command -v mpc >/dev/null 2>&1 && mpc status 2>/dev/null | grep -qE "\[(playing|paused)\]" && exec mpc prev || exec playerctl previous'
 
 # --- Brightness ---
-bindsym XF86MonBrightnessUp exec --no-startup-id brightnessctl set +5%
-bindsym XF86MonBrightnessDown exec --no-startup-id brightnessctl set 5%-
+bindsym XF86MonBrightnessUp exec --no-startup-id ~/.config/polybar/scripts/brightness.sh up
+bindsym XF86MonBrightnessDown exec --no-startup-id ~/.config/polybar/scripts/brightness.sh down
+bindsym $mod+F6 exec --no-startup-id ~/.config/polybar/scripts/brightness.sh up
+bindsym $mod+F5 exec --no-startup-id ~/.config/polybar/scripts/brightness.sh down
 
 # --- Lock, Reload, Exit ---
 bindsym $mod+Escape exec --no-startup-id i3lock -c 1E1E2E
 bindsym $mod+Shift+c reload
 bindsym $mod+Shift+r restart
-bindsym $mod+Shift+x exec --no-startup-id i3-nagbar -t warning -m 'Exit i3 session (return to login / MATE)?' -B 'Yes, exit i3' 'i3-msg exit'
+bindsym $mod+Shift+x exec --no-startup-id "i3-nagbar -t warning -m 'Exit i3 session (return to login / MATE)?' -B 'Yes, exit i3' 'i3-msg exit'"
 
 # --- Autostart (Lightweight, No Bloat) ---
 exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock -c 1E1E2E --nofork
-exec --no-startup-id dunst
+exec_always --no-startup-id sh -c 'pkill -x mate-notification-daemon 2>/dev/null || true; pkill -x xfce4-notifyd 2>/dev/null || true; pgrep -x dunst >/dev/null 2>&1 || exec dunst'
 exec --no-startup-id flameshot
 exec --no-startup-id picom --config ~/.config/picom/picom.conf -b
 exec_always --no-startup-id sh -c 'if [ -x "$HOME/.fehbg" ]; then "$HOME/.fehbg"; elif [ -f "$HOME/Pictures/Wallpapers/vintage-macintosh.jpg" ]; then feh --bg-fill "$HOME/Pictures/Wallpapers/vintage-macintosh.jpg"; elif [ -f "$HOME/Pictures/Wallpapers/focusos-mocha.ppm" ]; then feh --bg-fill "$HOME/Pictures/Wallpapers/focusos-mocha.ppm"; fi'

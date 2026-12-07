@@ -84,6 +84,27 @@ else
   echo "[SKIP] i3 not installed on this machine"
 fi
 
+# Verify no i3 bindsym exec command has unquoted ';' or ',' that would split the i3 command
+i3_bind_check="$(python3 - "$FOCUSOS_ROOT/configs/i3/config" <<'PY'
+import re, sys
+bad = []
+for lineno, raw in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
+    line = raw.strip()
+    if not line.startswith("bindsym "):
+        continue
+    m = re.search(r'\bexec(?:\s+--no-startup-id)?\s+(.+)$', line)
+    if not m:
+        continue
+    cmd = m.group(1).strip()
+    if cmd.startswith('"') and cmd.endswith('"'):
+        continue
+    if ';' in cmd or ',' in cmd:
+        bad.append(f"line {lineno}: {line}")
+print("OK" if not bad else "BAD: " + " | ".join(bad))
+PY
+)"
+assert_eq "OK" "$i3_bind_check" "i3 bindsym exec commands have no unquoted ';' or ','"
+
 echo ""
 echo "=== 2. Distribution Detection Matrix ==="
 TMP_DIR="$(mktemp -d)"
